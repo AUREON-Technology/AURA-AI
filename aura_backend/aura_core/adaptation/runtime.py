@@ -35,6 +35,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from ..agents.registry import AgentRegistry, AgentSpec
 from ..domain.blueprint import PROJECT_KNOWLEDGE_TOOL, Blueprint, BlueprintAgent, BlueprintTool, generated_tool_name
 from ..domain.companies import LEGACY_PROJECT_ID, company_capability, company_role_prefix, company_tag
+from ..domain.company_ask import COMPANY_SCOPE_KEY, CompanyAskScope
 from ..domain.connectors import CallerIdentity, Credential, connector_token_key
 from ..domain.errors import AuraError, ToolExecutionError, ValidationError
 from ..domain.templates import TemplateKind, FilterOp, ReadTemplate
@@ -323,6 +324,19 @@ def refuse_unrestricted(context: ToolContext, name: str) -> None:
         raise ToolExecutionError("this tool is only available to the project's own agents", tool=name)
 
 
+def scoped_template(context: ToolContext, template: ReadTemplate, project_id: str, name: str) -> ReadTemplate:
+    """The read this turn may run: ``template`` itself, or cut to the scope of a question asked from
+    the company's own app (ADR-097). The kernel already leaves out the tools that scope closes; this is
+    the check that does not trust that."""
+    scope = (getattr(context, "metadata", None) or {}).get(COMPANY_SCOPE_KEY)
+    if scope is None:
+        return template
+    allowed = scope.narrow(template) if isinstance(scope, CompanyAskScope) and scope.company == project_id else None
+    if allowed is None:
+        raise ToolExecutionError("the person asking has no access to this", tool=name)
+    return allowed
+
+
 class GeneratedReadTool:
     """One blueprint tool, executed through its connector's :meth:`ReadConnector.read`."""
 
@@ -349,13 +363,14 @@ class GeneratedReadTool:
         if self._paused is not None and self._paused(self._spec.name):
             raise ToolExecutionError("this tool is paused: the connected system changed since it was approved, "
                                      "and an administrator is reviewing the change", tool=self._spec.name)
+        template = scoped_template(context, self._template, self._project_id, self._spec.name)
         outcome = "error"
         try:
             connector = await self._open(self._template.connector)
             try:
                 if not isinstance(connector, ReadConnector):
                     raise ToolExecutionError("this connector cannot execute read templates", tool=self._spec.name)
-                data = await connector.read(self._template, arguments, identity=caller_identity(
+                data = await connector.read(template, arguments, identity=caller_identity(
                     context, self._template.connector, self._project_id))
             finally:
                 await connector.aclose()
@@ -438,6 +453,9 @@ class ProjectKnowledgeTool:
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
         refuse_unrestricted(context, self._spec.name)
+        if (getattr(context, "metadata", None) or {}).get(COMPANY_SCOPE_KEY) is not None:
+            # Documents carry no table, so nothing says whose role opens them (ADR-097).
+            raise ToolExecutionError("the person asking has no access to this", tool=self._spec.name)
         limit = int(arguments.get("limit") or 5)
         try:
             result = await self._knowledge.search(str(arguments["query"]), limit=limit)

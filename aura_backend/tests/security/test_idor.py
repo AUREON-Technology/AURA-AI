@@ -230,6 +230,11 @@ COVERED = {
                             ("GET", "/api/v3/blueprint/{company}/tools"),
                             ("POST", "/api/v3/blueprint/{company}/chat"),
                             ("POST", "/api/v3/blueprint/{company}/chat/stream"))},
+    # Asked with a company's service key (ADR-097): another company's key gets 403, another person's code 404.
+    ("POST", "/api/v3/blueprint/{company}/ask"):
+        "tests/unit/test_company_ask.py::TestWhoMayAsk::test_a_key_asks_about_its_own_company_only_and_reaches_nothing_else",
+    ("GET", "/api/v3/blueprint/{company}/ask/{question_id}"):
+        "tests/unit/test_company_ask.py::TestAsking::test_only_the_person_who_asked_reads_the_answer",
     ("GET", "/api/v3/sessions/{session_id}/export"):
         "TestSessionExport::test_bob_cannot_export_alices_conversation_or_find_it_in_his_bundle",
     ("DELETE", "/api/v3/engineering/workspaces/{workspace_id}"):
@@ -386,6 +391,10 @@ COVERED = {
            "tests/unit/test_blueprint_companies.py::TestCompanyRoutes::test_everyone_else_gets_the_same_404 -- it "
            "needs the adaptation layer on and two live companies, which this file's app has not"
        for method, route in (("GET", "agents"), ("GET", "tools"), ("POST", "chat"), ("POST", "chat/stream"))},
+    **{(method, f"/api/v3/blueprint/{{company}}/ask{rest}"):
+           "tests/unit/test_company_ask.py -- it needs the adaptation layer on, two live companies and their service "
+           "keys, which this file's app has not"
+       for method, rest in (("POST", ""), ("GET", "/{question_id}"))},
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",

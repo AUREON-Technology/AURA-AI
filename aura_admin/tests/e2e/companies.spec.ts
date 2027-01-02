@@ -187,6 +187,40 @@ test("one company's page: its system, plan and people; opened to everyone, then 
   ]);
 });
 
+test("a key for a company's own apps is shown once, listed, and stopped", async ({ page, request }) => {
+  await signIn(page);
+  await page.goto("/companies/ws-velvet");
+  await expect(page.getByTestId("company-plan")).toBeVisible();
+  // Nothing is connected yet, so there is nothing its apps could ask.
+  await expect(page.getByTestId("ask-keys")).toHaveCount(0);
+
+  await connect(page);
+  await page.goto("/companies/ws-velvet");
+  const card = page.getByTestId("ask-keys");
+  await expect(card).toContainText("14 of 100, and at most 20 a person");
+  await expect(card).toContainText("/api/v3/blueprint/velvet/ask");
+  await expect(card).toContainText("No key yet, so nobody can ask from VELVET's apps.");
+
+  await card.getByRole("button", { name: "Make a key" }).click();
+  await confirm(page, "make");
+  const token = await page.getByTestId("service-key-token").innerText();
+  expect(token).toMatch(/^aurask_/);
+  await expect(card).toContainText("velvet-apps");
+  await page.getByRole("button", { name: "I have stored it, hide it" }).click();
+  await expect(page.getByTestId("service-key-token")).toHaveCount(0);
+  await page.reload();
+  await expect(card).toContainText("velvet-apps");
+  await expect(page.getByText(token)).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Stop the key velvet-apps" }).click();
+  await confirm(page, "stop");
+  await expect(card).toContainText("No key yet, so nobody can ask from VELVET's apps.");
+  expect(await writes(request)).toEqual([
+    "PUT velvet/team ws-velvet admins",
+    "POST service-keys velvet-apps 10 POST /api/v3/blueprint/velvet/ask",
+  ]);
+});
+
 test("a company's plan is changed from its own page", async ({ page, request }) => {
   await signIn(page);
   await page.goto("/companies/ws-c");

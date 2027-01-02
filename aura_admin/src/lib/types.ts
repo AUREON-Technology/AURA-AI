@@ -295,6 +295,8 @@ export type ServiceKey = {
   /** `service:<name>`: the identity the key acts as. */
   principal: string;
   routes: string[];
+  /** The one company whose own apps ask with this key (ADR-097); null for every other key. */
+  company?: string | null;
   rate_per_minute: number;
   created_at: string;
   created_by: string;
@@ -304,6 +306,15 @@ export type ServiceKey = {
 
 /** The answer to POST /admin/service-keys: the only time the token is ever returned. */
 export type IssuedServiceKey = { key: ServiceKey; token: string; note: string };
+
+/** GET /admin/companies/{slug}/ask: today's questions from a company's own apps, and its working keys. */
+export type CompanyAskUse = {
+  used: number;
+  allowed: number;
+  per_person: number;
+  resets_at: string;
+  keys: { key_id: string; name: string; created_at: string; created_by: string }[];
+};
 
 /** GET /admin/scorecard: real turn telemetry over a trailing window plus saved eval baselines. */
 export type Scorecard = {

@@ -453,7 +453,7 @@ added_at}]}`.
   email grants nothing. Inviting someone by email before they have ever signed in is not part of this
   work. The member list holds only an email an operator typed; removing a member is a Super Admin's call,
   and an account deletion does not remove it (an owner decision still open).
-- Service keys cannot reach these routes (they cannot use tools at all).
+- A service key cannot reach these routes. A key made for the company can ask on its own address (10.5).
 - `POST /api/v3/chat` is a different thing: it is the legacy `p0` project, gated by
   `AURA_PROJECT_DATA_ROLES`, and its agent id is the registered one, `bp_project`. Sending `project`
   there quietly answers as the orchestrator, because an unknown agent id resolves to it.
@@ -516,3 +516,30 @@ At any step before 5: disable `velvet` (`PATCH $AURA/admin/companies/velvet` wit
 5: set `AURA_ADAPTATION_DEFAULT_COMPANY` back to `p0` (or unset it), redeploy, and re-enable `p0` with
 `PATCH $AURA/admin/companies/p0` and `{"state": "active"}`; it comes back as `legacy`. Rolling back a single blueprint inside one company is still
 `POST $C/blueprints/rollback`; it never touches another company's live blueprint.
+
+### 10.5 Asking from VELVET's own apps (ADR-097)
+
+**Built is not proven, and not yet deployed.** VELVET's server asks for its signed-in staff, with a key that opens this address
+and nothing else. VELVET needs a live blueprint first (§7).
+
+Make the key in the console: Companies, VELVET, *Asking from its own apps*, *Make a key*. It shows once; put it on VELVET's
+server yourself. By hand it is `POST $AURA/admin/service-keys` with
+`{"name": "velvet-apps", "routes": ["POST /api/v3/blueprint/velvet/ask"]}`.
+
+```bash
+ASK=https://aura-api.aureon-ai.tech/api/v3/blueprint/velvet/ask; KEY="Authorization: Bearer $VELVET_ASK_KEY"
+curl -X POST "$ASK" -H "$KEY" -H "Content-Type: application/json" \
+  -d '{"question": "How many orders came in this week?", "person": "staff-12", "can_read": ["Orders_order"], "areas": ["Orders"]}'
+curl -H "$KEY" "$ASK/<id>?person=staff-12"        # every 2 seconds until status is answered or failed
+```
+
+- `person` is a number or a code; an email is refused. `can_read` holds table names as the database has them (`table` or
+  `schema.table`), `hide` column names, `areas` what the shop calls those areas. What is not listed is closed.
+- The answer: `status` (`working`, `answered`, `failed`), `answer`, `read` (the tables used), `conversation` (send it with a
+  follow-up), `left_today`, `resets_at`, and on a failure `reason` (`error`, `busy`, `too_long`, `interrupted`).
+- Refusals: `401` a stopped or wrong key; `403` `no_open_areas`, or another route or company; `404` the company is off or the
+  question is not this person's; `409` nothing is live yet; `429` `daily_limit` (`scope`: `person` or `company`) or too many a
+  minute; `503` questions cannot be counted.
+- Limits: `AURA_COMPANY_ASK_PERSON_DAILY` (20) and `AURA_COMPANY_ASK_COMPANY_DAILY` (100).
+- To stop it: *Stop* beside the key, or `POST $AURA/admin/service-keys/<key_id>/revoke`. It counts from the next request. Before
+  going back to an AURA older than ADR-097, stop these keys.

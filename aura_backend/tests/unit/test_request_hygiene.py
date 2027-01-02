@@ -50,3 +50,25 @@ def test_has_nul_reads_path_raw_path_and_query_only() -> None:
     assert has_nul({"path": "/a", "query_string": b"x=%00"})
     assert has_nul({"path": "/a", "raw_path": b"/a%00", "query_string": b""})
     assert not has_nul({"path": "/a", "query_string": b"x=%2500&y=1"})
+
+
+@pytest.mark.parametrize("body", [{"content": "a\x00b"}, {"content": "fine", "subject": "a\x00"}])
+def test_a_nul_byte_in_a_memory_is_a_422_not_a_database_error(container, body) -> None:
+    """Found by the API fuzzer: Postgres refused the row and the caller got a 503 "try again"."""
+    with _client(container) as client:
+        assert client.post("/api/v3/memory", json=body).status_code == 422
+        assert client.post("/api/v3/memory", json={"content": "two\nlines, café"}).status_code == 200
+
+
+def test_a_nul_byte_in_a_chat_title_or_a_sealed_message_is_refused() -> None:
+    """Found by the API fuzzer: ``POST /chats`` answered 500."""
+    from pydantic import ValidationError
+
+    from api.chats import ChatCreate, ChatUpdate, MessageUpdate
+
+    for model, field in ((ChatCreate, "title_enc"), (ChatUpdate, "title_enc"), (MessageUpdate, "content_enc"),
+                         (MessageUpdate, "citations_enc"), (MessageUpdate, "tool_calls_enc")):
+        assert getattr(model(**{field: "gcm2:aa:bb"}), field) == "gcm2:aa:bb"
+        assert getattr(model(**{field: None}), field) is None
+        with pytest.raises(ValidationError):
+            model(**{field: "gcm2:\x00"})

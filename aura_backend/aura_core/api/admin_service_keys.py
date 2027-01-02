@@ -9,6 +9,7 @@ not the audit trail, not the store -- can return it again, and the digest is nev
 # function, and FastAPI must resolve its annotation at decoration time (as in v3.py).
 from typing import Any, Callable
 
+from ..domain.company_ask import ask_route_company
 from ..domain.errors import NotFoundError
 
 __all__ = ["register_service_key_ops"]
@@ -20,6 +21,7 @@ def _payload(key: Any) -> dict[str, Any]:
         "name": key.name,
         "principal": key.principal_id,
         "routes": sorted(key.routes),
+        "company": key.company,
         "rate_per_minute": key.rate_per_minute,
         "created_at": key.created_at.isoformat(),
         "created_by": key.created_by,
@@ -53,6 +55,12 @@ def register_service_key_ops(
     @router.post("/admin/service-keys")
     async def issue_service_key(payload: IssueRequest, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
+        for company in filter(None, map(ask_route_company, payload.routes or ())):
+            # A key for a company's own apps names a company that exists (ADR-097).
+            registry = getattr(container, "companies", None)
+            if registry is None:
+                raise NotFoundError("company not found", details={"company": company})
+            await registry.get(company)
         key, token = await container.service_keys.issue(
             name=payload.name, by=actor(caller), routes=payload.routes, rate_per_minute=payload.rate_per_minute,
         )

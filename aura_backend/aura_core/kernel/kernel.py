@@ -60,6 +60,7 @@ from ..domain.caller_context import CallerContext, split_context_text
 from ..domain.answer_sources import AnswerSource, PinnedSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
+from ..domain.company_ask import COMPANY_ASK_PROMPT_CHARS, COMPANY_ASK_PROMPT_ID, COMPANY_SCOPE_KEY, CompanyAskScope
 from ..domain.connectors import Credential, connector_token_key
 from ..domain.context import user_facing_citations
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION, EngineerRun, EngineerRunStatus
@@ -151,7 +152,7 @@ from ..safety.identity import (
     IDENTITY_NOTE, IdentityFilter, ProviderNames, concerns_identity, fixed_answer,
 )
 from ..text import supports
-from ..text.timezone import clock_note
+from ..text.timezone import clock_note, resolve_timezone
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import DATED_TOOLS, actions_from_tool_results
 from ..tools.web_intent import has_strong_web_intent
@@ -479,6 +480,10 @@ class TurnRequest:
     #: How long this turn's held calls wait, when an unattended run's deadline says (ADR-087 section 6).
     hold_ttl_s: int | None = None
     unattended: bool = False
+    #: A question asked from a company's own app (ADR-097): what this one person may read there. Set
+    #: only by ``adaptation/company_ask.py``. It narrows the company's tools and never adds one, and it
+    #: is checked again where each read runs (``GeneratedReadTool``).
+    company_scope: CompanyAskScope | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -4525,6 +4530,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                 "user_message": (request.message or "")[:8000] if request.delegation_depth == 0 else None,
                 # ADR-085: read by ``tools/permissions.py`` and the plan-step grant in the engine.
                 "permission_mode": request.permission_mode or "ask",
+                COMPANY_SCOPE_KEY: request.company_scope,
             },
         )
 
@@ -4570,7 +4576,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             goal = replace(goal, conversation=request.planner_background)
         if folder := self._folder_for_plan(request) or self._repository_for_plan(request):
             goal = replace(goal, folder=folder)
-        if any(t.get("name") in DATED_TOOLS for t in tools):
+        if request.company_scope is not None:
+            goal = replace(goal, prompt_chars=COMPANY_ASK_PROMPT_CHARS)
+        if request.company_scope is not None or any(t.get("name") in DATED_TOOLS for t in tools):
             clock = deps.clock
             goal = replace(goal, clock=clock_note(
                 clock.now() if clock is not None else datetime.now(timezone.utc), request.timezone))
@@ -5640,8 +5648,13 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             agent.prompt_template_id if agent is not None
             else AGENT_PROMPT_IDS.get(request.agent, AGENT_PROMPT_IDS["orchestrator"])
         )
+        scope = request.company_scope
+        if scope is not None:
+            template_id = COMPANY_ASK_PROMPT_ID
         clock = self._deps.clock
         now = clock.now() if clock is not None else datetime.now(timezone.utc)
+        if scope is not None:  # "today" is the shop's day, not the server's
+            now = now.astimezone(resolve_timezone(request.timezone))
         # Only `system.engineer` declares these two, so passing them for every persona is
         # harmless (`PromptTemplate.render` ignores supplied keys a template didn't declare) --
         # see that template's own two-branch body for why the distinction matters: a desktop
@@ -5665,6 +5678,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                         if reply_language(request.message, request.preferred_language) == "ar"
                         else ""
                     ),
+                    **({"company": scope.company_name, "areas": ", ".join(scope.areas)} if scope is not None else {}),
                 },
             )
             text = rendered.text

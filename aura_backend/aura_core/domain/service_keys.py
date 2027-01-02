@@ -8,9 +8,14 @@ What a key can do is decided here, not by the caller:
 
 * **routes** -- an explicit allowlist drawn from :data:`SERVICE_ROUTES`. Anything else is a 403
   at the gateway, whatever the route's own checks would have said.
+  The one route outside that set is a company's own ask address (ADR-097), written with the company
+  in it (``POST /api/v3/blueprint/velvet/ask``). A key that holds it holds nothing else, so it can
+  ask about that company and do nothing more.
 * **rate** -- its own per-minute turn budget, independent of any user's.
 * **no personal state** -- a service principal has no memory, no session and no tools; the
-  gateway forces those off (``api/v3.py``), so a key can never write to anyone's memory.
+  gateway forces those off (``api/v3.py``), so a key can never write to anyone's memory. A question
+  on the ask address may use that company's read-only tools, and only the ones the question's own
+  scope opens (``domain/company_ask.py``).
 
 Only a SHA-256 of the whole token is ever stored. The token is shown once, at issue, and the
 store cannot give it back. Stdlib only (ADR-001).
@@ -25,6 +30,7 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .company_ask import ASK_READ_ROUTE_TEMPLATE, ASK_ROUTE_TEMPLATE, ask_route, ask_route_company
 from .errors import ValidationError
 
 __all__ = [
@@ -103,10 +109,13 @@ class ServiceKey:
         routes = frozenset(self.routes)
         if not routes:
             raise ValidationError("a service key needs at least one route")
-        unknown = sorted(routes - SERVICE_ROUTES)
+        unknown = sorted(r for r in routes - SERVICE_ROUTES if ask_route_company(r) is None)
         if unknown:
             raise ValidationError("routes outside the service allowlist",
                                   details={"routes": unknown, "allowed": sorted(SERVICE_ROUTES)})
+        if len(routes) > 1 and any(ask_route_company(r) is not None for r in routes):
+            raise ValidationError("a key that asks about a company can hold no other route",
+                                  details={"routes": sorted(routes)})
         object.__setattr__(self, "routes", routes)
         if isinstance(self.rate_per_minute, bool) or not 1 <= self.rate_per_minute <= _MAX_RATE:
             raise ValidationError(f"rate_per_minute must be 1..{_MAX_RATE}")
@@ -122,5 +131,15 @@ class ServiceKey:
         """The ``UserId`` the key acts as. Namespaced so it can never equal a person's subject."""
         return f"service:{self.name}"
 
-    def allows(self, method: str, path: str) -> bool:
+    @property
+    def company(self) -> str | None:
+        """The company this key asks about, or ``None`` for a key on the shared routes."""
+        return next((c for c in map(ask_route_company, self.routes) if c is not None), None)
+
+    def allows(self, method: str, path: str, company: str | None = None) -> bool:
+        """Whether the key reaches the route template ``path``. ``company`` is the request's own
+        ``{company}``: an ask route is granted for one company, never for the template."""
+        if path in (ASK_ROUTE_TEMPLATE, ASK_READ_ROUTE_TEMPLATE):
+            wanted = "POST" if path == ASK_ROUTE_TEMPLATE else "GET"
+            return method.upper() == wanted and company is not None and ask_route(company) in self.routes
         return f"{method.upper()} {path}" in self.routes

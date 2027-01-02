@@ -709,6 +709,7 @@ class PlanningEngine:
         cap = prompt_max_chars or (self._agentic_prompt_chars if agentic else self._max_prompt_chars)
         if workbench is not None:
             cap = max(cap, _WORKBENCH_PROMPT_CHARS)
+        cap = max(cap, goal.prompt_chars)
         rendered = self._render_prompt(
             _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation,
             parts_left if dividing else 0, goal.folder,

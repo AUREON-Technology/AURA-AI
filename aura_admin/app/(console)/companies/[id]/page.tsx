@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { useCompanies } from "@/components/company-context";
+import { AskKeys } from "@/components/companies/ask-keys";
 import { ConnectDialog } from "@/components/companies/connect-dialog";
 import { SystemSwitch } from "@/components/companies/system-switch";
 import { PlanAction } from "@/components/people/plan-action";
@@ -224,6 +225,8 @@ export default function CompanyPage() {
           </div>
         </Card>
       </div>
+
+      {system ? <AskKeys key={system.slug} slug={system.slug} name={system.name} /> : null}
 
       <h2 className="text-[15px] font-semibold">{t("teams.people")}</h2>
       <p className="mb-3 text-[13px] text-muted">{t("teams.peopleSub")}</p>

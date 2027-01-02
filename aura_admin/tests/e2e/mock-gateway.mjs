@@ -640,6 +640,7 @@ function freshCompanies() {
     ],
     // Every write the console made: "PUT velvet/members/x@y.z", "POST companies/acme", ...
     writes: [],
+    keys: [],
   };
 }
 const COMPANY_CONNECTORS = {
@@ -2368,6 +2369,13 @@ const server = http.createServer(async (request, response) => {
       json(response, 200, { company: systemView(book, company) });
       return;
     }
+    // ADR-097: questions from the company's own apps. Its keys are kept with the companies, so the
+    // service-keys spec, which resets its own list, never sees them.
+    if (parts[1] === "ask" && parts.length === 2 && method === "GET") {
+      json(response, 200, { used: 14, allowed: 100, per_person: 20, resets_at: "2027-01-03T00:00:00+02:00",
+        keys: book.keys.filter((key) => key.company === company.slug && !key.revoked_at) });
+      return;
+    }
     // ADR-094: who a change would let in and shut out, and the change itself, which carries `seen` back.
     if (parts[1] === "team") {
       const body = method === "PUT" ? await readBody(request) : {};
@@ -2559,7 +2567,12 @@ const server = http.createServer(async (request, response) => {
       json(response, 422, { detail: [{ type: "too_short", loc: ["body", "routes"], msg: "List should have at least 1 item" }] });
       return;
     }
-    const unknown = routes.filter((route) => !SERVICE_ROUTES.includes(route));
+    const asks = routes.length === 1 ? /^POST \/api\/v3\/blueprint\/([^/]+)\/ask$/.exec(routes[0]) : null;
+    if (asks && !state.companies.companies.some((row) => row.slug === asks[1])) {
+      auraError(response, 404, "not_found", `no company ${asks[1]}`);
+      return;
+    }
+    const unknown = asks ? [] : routes.filter((route) => !SERVICE_ROUTES.includes(route));
     if (unknown.length) {
       auraError(response, 422, "validation_error", "routes outside the service allowlist", false, { routes: unknown, allowed: SERVICE_ROUTES });
       return;
@@ -2572,10 +2585,13 @@ const server = http.createServer(async (request, response) => {
     const secret = Buffer.from(Array.from({ length: 32 }, () => Math.floor(Math.random() * 256))).toString("base64url");
     const token = `aurask_${keyId}_${secret}`;
     const key = {
-      key_id: keyId, name: body.name, principal: `service:${body.name}`, routes: [...new Set(routes)].sort(),
+      key_id: keyId, name: body.name, principal: `service:${body.name}`, routes: [...new Set(routes)].sort(), company: asks?.[1] ?? null,
       rate_per_minute: rate, created_at: new Date().toISOString(), created_by: who.email, revoked_at: null, revoked_by: null,
     };
-    state.ops.serviceKeys.push(key);
+    if (asks) {
+      state.companies.keys.push(key);
+      state.companies.writes.push(`POST service-keys ${key.name} ${key.rate_per_minute} ${key.routes}`);
+    } else state.ops.serviceKeys.push(key);
     state.ops.issuedTokens.push(token);
     response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store" });
     response.end(JSON.stringify({ key, token, note: "Store this token now. It is not stored by AURA and cannot be shown again." }));
@@ -2584,7 +2600,7 @@ const server = http.createServer(async (request, response) => {
   const revokeKey = path.match(/^\/api\/v3\/admin\/service-keys\/([^/]+)\/revoke$/);
   if (method === "POST" && revokeKey) {
     if (!coreGate(response, who, "SuperAdmin")) return;
-    const key = state.ops.serviceKeys.find((row) => row.key_id === revokeKey[1]);
+    const key = [...state.ops.serviceKeys, ...state.companies.keys].find((row) => row.key_id === revokeKey[1]);
     if (!key) {
       auraError(response, 404, "not_found", `no service key '${revokeKey[1]}'`);
       return;

@@ -940,6 +940,19 @@ class Container:
         # worker runs. An in-memory cache is one process's, so it is left unwired and the routes say so.
         if getattr(self.cache_backend, "shared_across_processes", False):
             self.kernel.active_turns.shared = self.cache_backend
+        #: Questions from a company's own apps (ADR-097). ``None`` without the adaptation layer.
+        self.company_ask = None
+        if self.companies is not None:
+            from .adaptation.company_ask import CompanyAskService
+            from .kernel.kernel import TurnRequest
+            from .text.timezone import resolve_timezone
+
+            self.company_ask = CompanyAskService(
+                companies=self.companies, runtimes=self.runtimes, agents=self.agents, tools=self.tools,
+                kernel=self.kernel, turn=TurnRequest, cache=self.cache_backend, clock=self.clock,
+                settings=self.settings.company_ask, zone=resolve_timezone(self.settings.company_ask.timezone),
+                audit=self.audit, cipher=self._field_cipher(),
+            )
         # ADR-072 WP-02: server-run turns. Built only when enabled; ``None`` is the off state, and the
         # chat stream then never consults it. Same ActiveTurns / cache as everything above, so
         # stop-all and cross-worker stop apply to a detached turn exactly as to an attached one.
@@ -4193,6 +4206,9 @@ class Container:
             # Background sub-turns live in this process: stop them and write their final records
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
+        if getattr(self, "company_ask", None) is not None:
+            # Each question still being answered is marked as not answered while the cache is open.
+            await self._close_quietly("company questions", self.company_ask.close)
         await self._stop_control_reconciler()
         if self._process_health is not None:
             await self._close_quietly("process health", self._process_health.stop)

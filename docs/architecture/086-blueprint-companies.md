@@ -1,7 +1,7 @@
 # ADR-086 — Blueprint companies: several projects in one install, addressed by name (amends ADR-019)
 
 **Status:** Proposed · **Date:** 2026-12-22 · **Track:** [AP](../roadmaps/AURA_ADAPTIVE_PLATFORM_ROADMAP.md) ·
-**Amends:** [ADR-019](019-one-project-per-install.md) · **Amended by:** [ADR-094](094-one-company-two-lists-joined.md) (decision 5: a company attached to a team takes its people from the team, and a Super Admin is let in only as a member) · **Decided by the owner:** 2026-12-22 ·
+**Amends:** [ADR-019](019-one-project-per-install.md) · **Amended by:** [ADR-094](094-one-company-two-lists-joined.md) (decision 5: a company attached to a team takes its people from the team, and a Super Admin is let in only as a member) and [ADR-097](097-company-questions-from-its-own-apps.md) (a company's own apps ask with a key) · **Decided by the owner:** 2026-12-22 ·
 **Plan:** `docs/plans/blueprint-companies_plan.md`
 
 **Built is not proven.** This ADR records the decision and the contract of the backend as built on

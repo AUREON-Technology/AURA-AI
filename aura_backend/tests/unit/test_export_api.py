@@ -34,7 +34,7 @@ def _app(container, *, service: bool = False):
         key_id, name, rate_per_minute, principal_id = "svc-1", "flame", 60, "svc-owner"
 
         @staticmethod
-        def allows(method, path):
+        def allows(method, path, company=None):
             return True
 
     async def authenticate(request):

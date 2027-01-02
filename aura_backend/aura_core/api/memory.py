@@ -22,6 +22,7 @@ from typing import Any, Callable
 from ..domain.errors import FeatureDisabledError
 from ..domain.memory import MemoryKind, MemoryQuery
 from ..observability.logging import get_logger
+from .request_hygiene import NO_NUL
 
 __all__ = ["register_memory_ops"]
 
@@ -46,8 +47,8 @@ def register_memory_ops(
     from pydantic import BaseModel, Field
 
     class MemoryWriteRequest(BaseModel):
-        content: str = Field(min_length=1, max_length=2000)
-        subject: str | None = Field(default=None, max_length=64)
+        content: str = Field(min_length=1, max_length=2000, pattern=NO_NUL)
+        subject: str | None = Field(default=None, max_length=64, pattern=NO_NUL)
         kind: str = "semantic"
         # True when this write corrects what was saved about ``subject``: the earlier records on that
         # subject are superseded (kept for audit, no longer recalled). Needs a subject.

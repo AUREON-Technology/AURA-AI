@@ -139,6 +139,8 @@ REFUSED_IF_SET_FIELDS: dict[str, str] = {
     "image_names": "names of the images a chat turn carries; images are refused on the task route",
     "image_description_limit": "goes with the kept image descriptions, a chat's turns only (ADR-082)",
     "image_description_storage": "goes with the kept image descriptions, a chat's turns only (ADR-082)",
+    "company_scope": "the tables and columns a company's own app opened for the person would be lost, and the "
+                     "question would run without that limit (ADR-097)",
     "response_schema": "a structured-output request is not accepted on the task route",
     "pinned_model": "the person's pinned model would be dropped and another one would answer",
     "pinned_skill": "the skill the person picked for a chat would be dropped and another matched",
