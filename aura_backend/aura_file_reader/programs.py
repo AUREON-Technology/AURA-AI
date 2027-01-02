@@ -90,6 +90,8 @@ class Programs:
     # -- documents --------------------------------------------------------------------------
 
     def _office(self, kind: FileType, data: bytes) -> Opened:
+        if _broken_office(data):
+            return Opened(reason="damaged", notes=("attached, but it is damaged",))
         target = _OFFICE[kind.code]
         source = self._put(data, f".{kind.code}")
         out = self._path("-out")
@@ -382,6 +384,22 @@ def _cell(value: Any) -> str:
     if isinstance(value, bytes):
         return f"({len(value)} bytes)"
     return re.sub(r"[\t\r\n]+", " ", str(value))[:200]
+
+
+def _broken_office(data: bytes) -> bool:
+    """Whether the container of an Office file cannot be opened. Asked first, because newer versions
+    of LibreOffice import such a file as plain text and hand back its bytes as if they were words."""
+    import olefile
+
+    if data.startswith(b"PK\x03\x04"):
+        return not zipfile.is_zipfile(io.BytesIO(data))
+    if not data.startswith(olefile.MAGIC):
+        return False
+    try:
+        with olefile.OleFileIO(io.BytesIO(data)) as ole:
+            return not ole.listdir()
+    except Exception:  # noqa: BLE001 - whatever olefile makes of it, there is no document to convert
+        return True
 
 
 def _locked_office(data: bytes) -> bool:
