@@ -3,6 +3,9 @@
 Status: Proposed (built and tested on the in-memory substrate; **no real model has planned from an
 attachment**, nothing is deployed, and no CI run has executed it)
 
+Amended by: [ADR-095](095-one-reader-for-every-file.md) (the same reader for chats and the Library, files known by their
+content, more types read, and an archive inside an archive opened once)
+
 ## Problem
 
 Audit finding COMP-006:
