@@ -31,7 +31,7 @@ from .untrusted import MAX_UNTRUSTED_CHARS
 __all__ = [
     "ChatFile", "ChatFileLimit", "FittedChatFiles", "FileReport", "MODE_WHOLE", "MODE_PARTS",
     "MODE_LEFT_OUT", "STATE_READY", "STATE_READING", "STATE_FAILED", "fit_chat_files", "chars_for_tokens",
-    "file_card",
+    "file_card", "shown_details",
 ]
 
 MODE_WHOLE = "whole"
@@ -53,6 +53,11 @@ MAX_OUTLINE_CHARS = MAX_UNTRUSTED_CHARS
 CHARS_PER_TOKEN = 3
 
 _WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def shown_details(details: Mapping[str, Any]) -> dict[str, Any]:
+    """What a client may see of a file's details: keys that start with ``_`` are this server's own."""
+    return {k: v for k, v in details.items() if not k.startswith("_")}
 
 
 class ChatFileLimit(Exception):
@@ -114,7 +119,7 @@ class ChatFile:
             "knowledge_document_id": self.knowledge_document_id,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "state": self.state,
-            "details": dict(self.details),
+            "details": shown_details(self.details),
         }
         if mode is not None:
             out["mode"] = mode
@@ -207,6 +212,8 @@ _UNREAD = {
     "no_text": "no text could be found in it",
     "damaged": "it is damaged or not a complete file",
     "too_large": "it unpacks to more than can be read",
+    "time": "reading it took too long",
+    "allowance": "today's time for listening to recordings is used up, and it can be attached again tomorrow",
 }
 
 

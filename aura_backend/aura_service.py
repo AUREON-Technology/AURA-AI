@@ -329,14 +329,14 @@ def chat_body_limit(vision) -> int | None:
 
 
 def _apply_http_limits(app, settings) -> None:
-    # Document upload has its own ceiling, ``knowledge.max_document_bytes`` (8MB by default); the
+    # Document upload has its own ceiling, ``knowledge.upload_bytes`` (25MB by default); the
     # flat 5MB cap used to refuse every document between the two with a 413 the knowledge
     # engine would have accepted. nginx's ``client_max_body_size 20m`` stays above both, above
     # the JSON document ceiling (17MB with the defaults) and above the chat ceiling with
     # vision's defaults (12MB of images -> ~17MB of body). It is *below* the transcribe ceiling
     # (25MB of audio + framing), so on the VPS stack nginx, not this, refuses 20-25MB audio;
     # Railway has no nginx and serves the advertised 25MB.
-    upload_limit = settings.knowledge.max_document_bytes + _UPLOAD_FRAMING_BYTES
+    upload_limit = settings.knowledge.upload_bytes + _UPLOAD_FRAMING_BYTES
     # Prefix matches, first match wins: the upload route and every other sub-route of
     # /knowledge/documents (cag-pin, ...) are listed before the JSON ingest route, so its wider
     # ceiling applies to that one path only.

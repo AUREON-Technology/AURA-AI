@@ -198,6 +198,11 @@ class TestRailwayBackgroundServices:
             if svc["role"] == "gateway":
                 continue
             assert svc["preDeployCommand"] is None, f"{name} would race the gateway's migration"
+            if svc["role"] == "reader":  # its own image and its own health path (ADR-096)
+                assert svc["dockerfilePath"] == "Dockerfile.reader"
+                assert svc["healthcheckPath"] == "/health"
+                assert set(svc["variables"]) == {"PORT"}, "no key but its own secret belongs on the file reader"
+                continue
             assert svc["healthcheckPath"] is None, f"{name} serves no HTTP; a path gate never passes"
             assert svc["startCommand"], f"{name} would start uvicorn from the image CMD"
             if svc["role"] == "care":  # a process of its own, outside Celery (ADR-093)

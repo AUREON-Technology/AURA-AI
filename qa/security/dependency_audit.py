@@ -1,6 +1,6 @@
 """Known-vulnerability audit of the locked dependencies.
 
-    python dependency_audit.py python <output-dir>   # requirements.lock, via pip-audit
+    python dependency_audit.py python <output-dir>   # requirements.lock and the file reader's, via pip-audit
     python dependency_audit.py npm <output-dir>      # every package-lock.json in the repository
 
 backend-ci.yml's ``pip-audit`` job runs this same script, so the two cannot disagree. The Python pins
@@ -72,6 +72,9 @@ def python_audit() -> list[dict]:
     if not any(re.fullmatch(r"torch==[0-9.]+", pin) for pin in pins):
         return [{"name": "lock reduced to pins", "status": "error", "severity": "high",
                  "message": "requirements.lock no longer yields a plain torch==<version> pin"}]
+    # The file reader's own image (ADR-096). Shared packages carry the same pin in both locks.
+    reader = python_pins((REPO / "aura_backend" / "requirements-reader.lock").read_text(encoding="utf-8"))
+    pins += [pin for pin in reader if pin not in pins]
     reduced = Path(tempfile.mkdtemp()) / "audit.lock"
     reduced.write_text("\n".join(pins) + "\n", encoding="utf-8")
     done = subprocess.run(["pip-audit", "--disable-pip", "--no-deps", "-f", "json", "-r", str(reduced)],

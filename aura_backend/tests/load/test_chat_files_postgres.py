@@ -53,6 +53,22 @@ async def test_a_file_comes_back_with_its_state_and_details(database) -> None:
         await store.add(_file(), limit=2)
 
 
+async def test_what_the_file_reader_found_takes_the_place_of_reading_once(database) -> None:
+    from dataclasses import replace
+
+    _, store = database
+    waiting = await store.add(_file(kind="audio", status="partial", state="reading", text="", details={"_reader": {"job": "j"}}), limit=2)
+    done = replace(waiting, status="read", state="ready", text="صباح الخير", details={"duration_s": 4}, notes=("n",))
+    assert await store.finish_reading(replace(done, owner_id="bo")) is None
+    found = await store.finish_reading(done)
+    assert found is not None and (found.state, found.text, found.details, found.notes) == ("ready", "صباح الخير", {"duration_s": 4}, ("n",))
+    # A second answer, from another server process, changes nothing.
+    assert await store.finish_reading(replace(done, text="later")) is None
+    assert (await store.get("ana", "chat-1", waiting.id)).text == "صباح الخير"
+    await store.delete("ana", "chat-1", waiting.id)
+    assert await store.finish_reading(done) is None
+
+
 async def test_an_older_file_reads_as_finished_and_going_back_keeps_its_text(database) -> None:
     url, store = database
     import asyncpg

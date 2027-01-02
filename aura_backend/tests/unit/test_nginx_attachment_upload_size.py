@@ -21,6 +21,8 @@ _TEMPLATE = _ROOT / "deploy" / "nginx" / "templates" / "aura.conf.template"
 _HOST_PROXY = _ROOT / "deploy" / "nginx" / "host-proxy.conf.example"
 _ENVELOPE = 1024 * 1024
 _ROUTE = "/api/v3/agents/tasks/attachments"
+#: Chat and Library uploads (ADR-096): their routes carry a chat's id, hence the pattern.
+_FILES = "~ ^/api/v3/(knowledge/documents/upload|chats/[^/]+/files)$"
 
 
 def _blocks(text: str, header: str) -> list[str]:
@@ -41,11 +43,12 @@ def _directives(block: str) -> list[str]:
     return sorted(line for line in lines if line and not line.startswith("client_max_body_size"))
 
 
-def _default_attachment_bytes() -> int:
-    source = (_ROOT / "aura_backend" / "aura_core" / "config" / "settings.py").read_text(encoding="utf-8")
-    match = re.search(r"attachment_max_bytes:\s*int\s*=\s*([\d_]+)", source)
-    assert match, "AgentTaskSettings.attachment_max_bytes moved; point this test at it"
-    return int(match.group(1).replace("_", ""))
+def _default_limit_bytes(location: str) -> int:
+    from aura_core.config.settings import AgentTaskSettings, ChatFilesSettings, KnowledgeSettings
+
+    if location == _FILES:
+        return max(ChatFilesSettings().max_file_bytes, KnowledgeSettings().upload_bytes)
+    return AgentTaskSettings().attachment_max_bytes
 
 
 def _cap_bytes(block: str) -> int:
@@ -54,18 +57,19 @@ def _cap_bytes(block: str) -> int:
     return int(caps[0]) * 1024 * 1024
 
 
+@pytest.mark.parametrize("location", [f"= {_ROUTE}", _FILES], ids=["projects", "chat and Library"])
 @pytest.mark.parametrize(("path", "count", "twin"), [
     (_TEMPLATE, 2, "location /api/"),
     (_HOST_PROXY, 1, "location /"),
 ])
-def test_every_server_block_lets_a_full_size_attachment_through(path: Path, count: int, twin: str) -> None:
+def test_every_server_block_lets_a_full_size_attachment_through(path: Path, count: int, twin: str, location: str) -> None:
     text = path.read_text(encoding="utf-8")
-    attachments = _blocks(text, f"location = {_ROUTE}")
+    attachments = _blocks(text, f"location {location}")
     # The HTTPS server blocks are the last ones; host-proxy also has a port-80 `location /`.
     general = _blocks(text, twin)[-count:]
     assert len(attachments) == count, f"{path.name}: expected {count} attachment locations"
     assert len(general) == count, f"{path.name}: no `{twin}` to compare with"
-    needed = _default_attachment_bytes() + _ENVELOPE
+    needed = _default_limit_bytes(location) + _ENVELOPE
     for block, base in zip(attachments, general):
         assert _cap_bytes(block) >= needed, f"{path.name}: cap below {math.ceil(needed / 2**20)} MiB"
         assert _directives(block) == _directives(base), (
@@ -74,7 +78,7 @@ def test_every_server_block_lets_a_full_size_attachment_through(path: Path, coun
 
 
 def test_the_server_default_stays_at_the_document_ceiling() -> None:
-    """Only this route (and the voice ones) is widened; every other body keeps the 20m server cap."""
+    """Only the routes that take files (and the voice ones) are widened; every other body keeps the 20m server cap."""
     for path in (_TEMPLATE, _HOST_PROXY):
         server_level = re.findall(r"^    client_max_body_size\s+(\d+)m;", path.read_text(encoding="utf-8"), re.M)
         assert server_level and set(server_level) == {"20"}, (path.name, server_level)

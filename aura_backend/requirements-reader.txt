@@ -1,0 +1,26 @@
+# The file reader service (ADR-096, Dockerfile.reader). Not part of requirements.txt: the gateway never
+# opens these files itself, so its image does not carry what opens them.
+#
+# This file is the input; what gets installed is requirements-reader.lock, compiled from it with
+# hashes. Shared packages are held at the gateway's own versions by the constraint below, so a file
+# reads the same in both. Regenerate after editing it, or the gateway's lock:
+#
+#     uv pip compile --python-version 3.11 --python-platform linux --strip-extras --torch-backend cpu --generate-hashes --output-file requirements-reader.lock requirements-reader.txt
+-c requirements.lock
+
+# the web service
+starlette
+uvicorn
+# what aura_core/tasks/intake.py reads with
+pypdf
+pillow
+pytesseract
+# what aura_core imports when it loads
+opentelemetry-api
+prometheus-client
+# recordings and film
+faster-whisper
+# archives, iPhone photos, Outlook messages
+libarchive-c>=5.3
+pillow-heif>=1.1
+olefile>=0.47

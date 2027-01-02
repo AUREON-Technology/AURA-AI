@@ -39,6 +39,12 @@ class ChatFileStore(Protocol):
         """Remove every file the owner has in any chat (account erasure); how many."""
         ...
 
+    async def finish_reading(self, file: ChatFile) -> ChatFile | None:
+        """Write what was read into a file that is still ``reading``: its kind, status, text, notes,
+        state and details. ``None`` when it is gone or another worker finished it first, so what was
+        counted for it is counted once (ADR-096)."""
+        ...
+
     async def set_knowledge_document(
         self, owner_id: str, session_id: str, file_id: str, document_id: str | None,
     ) -> ChatFile | None:

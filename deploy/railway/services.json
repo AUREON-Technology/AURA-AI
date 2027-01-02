@@ -86,6 +86,25 @@
         "AURA_CARE_ENABLED": "true"
       },
       "_comment": "NOT CREATED YET: the owner creates it when system care is switched on (ADR-093). Variables of its own: AURA_CARE_RAILWAY_TOKEN (a project token, on this service only), AURA_CARE_GITHUB_REPO, AURA_CARE_GATEWAY_URL. As references: AURA_DATABASE_URL, AURA_DOCUMENT_BACKEND, AURA_ENVIRONMENT. The gateway needs AURA_CARE_ENABLED too. No model key belongs here."
+    },
+    "aura-file-reader": {
+      "role": "reader",
+      "created": false,
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile.reader",
+      "startCommand": null,
+      "healthcheckPath": "/health",
+      "healthcheckTimeout": 60,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": null,
+      "drainingSeconds": 30,
+      "replicas": 1,
+      "variables": {
+        "PORT": "8080"
+      },
+      "_comment": "NOT CREATED YET: the owner creates it when the file reader is switched on (ADR-096, about $3 a month). Private network only: give it no public address and no TCP proxy. One variable of its own, READER_SECRET (32 characters or more), and none as a reference: no database, no model key, no AURA secret belongs here, because this is the one service that opens strangers' files. The gateway gets AURA_FILE_READER_URL=http://aura-file-reader.railway.internal:8080 and the same secret as AURA_FILE_READER_SECRET. One replica: the files being read live in its memory."
     }
   }
 }

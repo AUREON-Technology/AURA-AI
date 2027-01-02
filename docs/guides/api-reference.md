@@ -502,6 +502,21 @@ Multipart `file` and `title`. Takes every file type, by its content (ADR-095), u
 how much was read; the same words as `details` above). A file with no text AURA can read is 422 `file_unreadable`, or is kept
 by its name and details with `?any_type=true`. `GET /api/v3/knowledge/documents` returns each document's `file`.
 
+### Files that take long to read (ADR-096)
+
+With the file reader service on, `reads_media` is true in `capabilities` under `chat_files`, `knowledge` and `agent_tasks`, and
+recordings, film, older Office files, RAR, 7Z and iPhone photos are read. An upload that is not finished in about 12 seconds
+comes back with `state: reading`, and `details.progress_done`, `progress_total` and `progress_unit` where there is a length to show:
+
+- **Chat:** the file is in the list at once. Ask the list again until `state` is `ready` or `failed`.
+- **Library** (`any_type=true` only): `202 {reading: {id, name, bytes, state, details, created_at}}`. It is not a document yet.
+  The first page of `GET /api/v3/knowledge/documents` has `reading`, the files on their way or not finished.
+- **Projects:** `GET /api/v3/agents/tasks/attachments/{attachment_id}` returns `{attachment}`. Starting a build with one that is
+  still being read is 409 `attachments_reading`.
+
+`reason: time` means the reader ran out of time, `reason: allowance` that the person's listening time for today is used up. 503
+`file_reader` means the service could not be reached and the file needs it; add it again later.
+
 `quarantined > 0` means chunks contained instruction-shaped content and were fenced. They are
 still retrievable; they cannot issue instructions, and a turn that retrieves one cannot run a
 side-effecting tool unconfirmed.

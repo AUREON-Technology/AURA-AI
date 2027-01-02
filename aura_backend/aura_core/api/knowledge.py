@@ -26,19 +26,23 @@ the register function, and FastAPI resolves handler annotations at runtime.
 
 import hashlib
 from dataclasses import replace
+from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from ..domain.errors import (
     AuthorizationError,
     DependencyUnavailableError,
     NotFoundError,
+    RateLimitedError,
     ValidationError,
 )
+from ..domain.chat_files import shown_details
 from ..domain.identifiers import DocumentId
 from ..domain.plans import PlanLimitError
 from ..domain.tenancy import WorkspaceKind
 from ..domain.tenancy import can as can_in_workspace
 from ..observability.logging import get_logger
+from ..tasks.file_reading import Ticket
 
 __all__ = ["register_knowledge_ops", "library_file", "UPLOAD_TYPES", "BULK_DELETE_LIMIT"]
 
@@ -57,7 +61,7 @@ def library_file(name: str, nbytes: int, status: str, details: Mapping[str, Any]
     """What the Library remembers about the file a document came from: its name and size, what it
     was and how much of it was read. Kept in the document's metadata, never in what is searched."""
     return {"name": name, "bytes": int(nbytes), "status": status,
-            **{k: v for k, v in details.items() if k != "members"}}
+            **{k: v for k, v in shown_details(details).items() if k != "members"}}
 
 
 def register_knowledge_ops(
@@ -74,7 +78,7 @@ def register_knowledge_ops(
 ) -> None:
     from fastapi import File, Form, HTTPException, Query, UploadFile
 
-    from .uploads import read_upload
+    from .uploads import daily_listening_s, read_upload
     from pydantic import BaseModel, Field
 
     settings = container.settings
@@ -207,7 +211,8 @@ def register_knowledge_ops(
 
         A file with no text AURA can read is ``422`` with ``details.file`` saying why. With
         ``any_type=true`` it is kept instead, by its name and details, so a question about it gets
-        "I have this file but cannot read it" rather than nothing.
+        "I have this file but cannot read it" rather than nothing. A file that takes long to read is
+        ``202 {reading}``: it shows under ``reading`` in the list until it is a document (ADR-096).
 
         The one HTTP entry point that was missing to reach `knowledge/documents.py`'s
         page-aware extraction (`extract_pdf` already tells a text page from a scanned one and
@@ -220,51 +225,64 @@ def register_knowledge_ops(
         await enforce_rate_limit(request, caller, "ingest")
         require_knowledge_write(caller)
         # Streamed: refused at the first byte past the limit, never held whole (KAN-234). 413, not 422.
-        data = await read_upload(file, settings.knowledge.max_document_bytes, reason="document_too_large")
+        data = await read_upload(file, settings.knowledge.upload_bytes, reason="document_too_large")
 
-        from ..domain.chat_files import ChatFile, file_card
-        from ..knowledge.documents import (
-            DocumentExtraction, ExtractedBlock, apply_ocr, extract_pdf_async, image_extraction_available,
-        )
+        from ..knowledge.documents import apply_ocr, extract_pdf_async, image_extraction_available
         from ..knowledge.file_types import detect_file_type
 
         name = (file.filename or title).replace("\\", "/").rsplit("/", 1)[-1][:200] or "file"
+        if any_type and container.file_reading.reads_media:
+            begun = await container.file_reading.begin(
+                name, data, owner=caller.user_id.value, daily_listen_s=await daily_listening_s(container, caller))
+            if begun.ticket is not None:
+                return await keep_reading(caller, name=name, title=title, nbytes=len(data), begun=begun)
+            if begun.failed:
+                raise DependencyUnavailableError("this file could not be read just now; add it again in a while",
+                                                 dependency="file_reader")
+            return JSONResponse(content=await store_read(caller, name, title, len(data), begun.read))
         kind, _ = detect_file_type(name, data)
-        notes: tuple[str, ...] = ()
-        if kind.code == "pdf":
-            # In a worker thread (F40): parsing a long PDF held this worker's event loop. A PDF over
-            # the page cap raises DocumentTooLargeError, which answers 413 naming the limit.
-            extraction = await extract_pdf_async(
-                data, title=title, keep_images=image_extraction_available()
-            )
-            if extraction.unreadable_pages and container.ocr_engine is not None:
-                extraction = await apply_ocr(extraction, container.ocr_engine)
-            unread = len(extraction.unreadable_pages)
-            about = library_file(name, len(data), "partly_read" if unread else "read", {
-                "type": kind.code, "label": kind.label, "family": kind.family, "pages": extraction.pages,
-                **({"unread_pages": unread, "reason": "pages"} if unread else {}),
-            })
-        else:
+        if kind.code != "pdf":
             read = await container.file_reading.read(name, data)
-            notes = read.notes
-            about = library_file(name, len(data), read.status, read.details)
-            blocks = tuple(replace(b, text=b.text.replace("\x00", "")) for b in read.as_blocks())
-            if not any(b.text.strip() for b in blocks):
-                if not any_type:
-                    raise ValidationError(
-                        "no text could be read from this file",
-                        details={"reason": "file_unreadable", "filename": file.filename, "notes": list(notes),
-                                 "file": about},
-                    )
-                # Searchable by its name and type, and it says itself that nothing else is known.
-                card = ChatFile(id="", owner_id="", session_id="", name=name, kind=read.kind, bytes=len(data),
-                                status=read.status, text="", details=read.details)
-                blocks = (ExtractedBlock(text=f"File in the library: {file_card(card)}"),)
-            extraction = DocumentExtraction(
-                blocks=blocks, pages=int(read.details.get("pages") or 0),
-                unreadable_pages=tuple(b.page for b in blocks if b.needs_ocr and b.page is not None),
-            )
+            if not any_type and not any(b.text.strip() for b in read.as_blocks()):
+                raise ValidationError(
+                    "no text could be read from this file",
+                    details={"reason": "file_unreadable", "filename": file.filename, "notes": list(read.notes),
+                             "file": library_file(name, len(data), read.status, read.details)},
+                )
+            return JSONResponse(content=await store_read(caller, name, title, len(data), read))
+        # In a worker thread (F40): parsing a long PDF held this worker's event loop. A PDF over
+        # the page cap raises DocumentTooLargeError, which answers 413 naming the limit.
+        extraction = await extract_pdf_async(
+            data, title=title, keep_images=image_extraction_available()
+        )
+        if extraction.unreadable_pages and container.ocr_engine is not None:
+            extraction = await apply_ocr(extraction, container.ocr_engine)
+        unread = len(extraction.unreadable_pages)
+        about = library_file(name, len(data), "partly_read" if unread else "read", {
+            "type": kind.code, "label": kind.label, "family": kind.family, "pages": extraction.pages,
+            **({"unread_pages": unread, "reason": "pages"} if unread else {}),
+        })
+        return JSONResponse(content=await store_extraction(caller, title, extraction, about, ()))
 
+    async def store_read(caller: Any, name: str, title: str, nbytes: int, read: Any) -> dict[str, Any]:
+        """A file that has been read, as a document. One with no text is searchable by its name and
+        type, and says itself that nothing else is known."""
+        from ..domain.chat_files import ChatFile, file_card
+        from ..knowledge.documents import DocumentExtraction, ExtractedBlock
+
+        blocks = tuple(replace(b, text=b.text.replace("\x00", "")) for b in read.as_blocks())
+        if not any(b.text.strip() for b in blocks):
+            card = ChatFile(id="", owner_id="", session_id="", name=name, kind=read.kind, bytes=nbytes,
+                            status=read.status, text="", details=read.details)
+            blocks = (ExtractedBlock(text=f"File in the library: {file_card(card)}"),)
+        extraction = DocumentExtraction(
+            blocks=blocks, pages=int(read.details.get("pages") or 0),
+            unreadable_pages=tuple(b.page for b in blocks if b.needs_ocr and b.page is not None),
+        )
+        return await store_extraction(caller, title, extraction, library_file(name, nbytes, read.status, read.details), read.notes)
+
+    async def store_extraction(caller: Any, title: str, extraction: Any, about: dict[str, Any], notes: Any) -> dict[str, Any]:
+        """Keep what was read, count its storage, and say what became of it."""
         storage_ws = await storage_workspace(caller)
         joined = "\n\n".join(block.text for block in extraction.blocks if block.text)
         reserved = await storage_to_reserve(caller, joined) if storage_ws is not None else 0
@@ -286,23 +304,77 @@ def register_knowledge_ops(
             await container.cag.on_document_changed(
                 result.document.id, owner_id=caller.knowledge_owner
             )
-        return JSONResponse(
-            content={
-                "document_id": result.document.id.value if result.document else None,
-                "version": result.document.version if result.document else None,
-                "chunks": result.chunks,
-                "created": result.created,
-                "quarantined_chunks": result.quarantined,
-                "skipped_reason": result.skipped_reason,
-                "pages": extraction.pages,
-                "unreadable_pages": list(extraction.unreadable_pages),
-                "blank_pages": list(extraction.blank_pages),
-                "ocr_used": container.ocr_engine.name if container.ocr_engine is not None else None,
-                "file": about,
-                "notes": list(notes),
-                "searchable": await _index_searchable(),
-            }
-        )
+        return {
+            "document_id": result.document.id.value if result.document else None,
+            "version": result.document.version if result.document else None,
+            "chunks": result.chunks,
+            "created": result.created,
+            "quarantined_chunks": result.quarantined,
+            "skipped_reason": result.skipped_reason,
+            "pages": extraction.pages,
+            "unreadable_pages": list(extraction.unreadable_pages),
+            "blank_pages": list(extraction.blank_pages),
+            "ocr_used": container.ocr_engine.name if container.ocr_engine is not None else None,
+            "file": about,
+            "notes": list(notes),
+            "searchable": await _index_searchable(),
+        }
+
+    # -- files still being read (ADR-096) ---------------------------------------------------
+
+    def reading_view(entry: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "id": entry["id"], "name": entry["name"], "bytes": entry["bytes"], "state": entry["state"],
+            "details": shown_details(entry["details"]),
+            "created_at": datetime.fromtimestamp(float(entry["at"]), timezone.utc).isoformat(),
+        }
+
+    async def keep_reading(caller: Any, *, name: str, title: str, nbytes: int, begun: Any) -> JSONResponse:
+        owner = caller.knowledge_owner.value if caller.knowledge_owner is not None else caller.user_id.value
+        entry = await container.library_reads.add(owner, {
+            "name": name, "title": title, "bytes": nbytes, "details": dict(begun.details), "by": caller.user_id.value,
+        })
+        if entry is None:
+            await container.file_reading.close(caller.user_id.value, begun.ticket, None)
+            raise RateLimitedError("too many files are still being read; add this one when some are done")
+
+        async def settle(wait_s: float) -> bool:
+            held = next((e for e in await container.library_reads.list(owner) if e["id"] == entry["id"]), None)
+            return held is None or (await settle_reading(caller, owner, held, wait_s=wait_s)) is None
+
+        container.file_reading.follow(settle)
+        return JSONResponse(status_code=202, content={"reading": reading_view(entry)})
+
+    async def settle_reading(caller: Any, owner: str, entry: dict[str, Any], *, wait_s: float = 0.0) -> dict[str, Any] | None:
+        """One file that was still being read: ``None`` once it is a document (or was removed), else
+        the entry as it stands now. Only the caller that takes the entry out stores the document."""
+        ticket = Ticket.of(entry["details"])
+        if entry["state"] != "reading":
+            return entry
+        looked = await container.file_reading.look(entry["name"], entry["details"], ticket, wait_s=wait_s) if ticket else None
+        if looked is not None and looked.state == "reading":
+            return {**entry, "details": {**entry["details"], **looked.progress}}
+        if await container.library_reads.take(owner, entry["id"]) is None:
+            return None  # another worker has it, or it was deleted
+        try:
+            if looked is None or looked.read is None:
+                raise ValueError("it was not read")
+            await store_read(caller, entry["name"], entry["title"], entry["bytes"], looked.read)
+        except Exception as exc:  # noqa: BLE001 - said in the list; the upload itself was answered long ago
+            logger.warning("a file could not join the library (%s)", type(exc).__name__)
+            details = {k: v for k, v in entry["details"].items() if not k.startswith(("_", "progress_"))}
+            failed = {**entry, "state": "failed", "details": details}
+            await container.library_reads.add(owner, failed)
+            return failed
+        finally:
+            if ticket is not None:
+                await container.file_reading.close(entry["by"], ticket, looked.read if looked else None)
+        return None
+
+    async def still_reading(caller: Any) -> list[dict[str, Any]]:
+        owner = caller.knowledge_owner.value if caller.knowledge_owner is not None else caller.user_id.value
+        found = [await settle_reading(caller, owner, e) for e in await container.library_reads.list(owner)]
+        return [reading_view(e) for e in found if e is not None]
 
     @router.post("/knowledge/search")
     async def search(
@@ -385,6 +457,9 @@ def register_knowledge_ops(
                 details={"field": "confirm"},
             )
         owner = caller.knowledge_owner
+        for entry in await container.library_reads.clear(owner.value if owner is not None else caller.user_id.value):
+            if (ticket := Ticket.of(entry["details"])) is not None and entry["state"] == "reading":
+                await container.file_reading.close(entry["by"], ticket, None)
         mine = await container.documents.list_active(owner_id=owner, limit=BULK_DELETE_LIMIT)
         deleted, chunks_removed, failed = 0, 0, []
         for stored in mine:
@@ -545,7 +620,10 @@ def register_knowledge_ops(
         # Bounded: an offset past int64 reached the database and came back as an outage.
         offset: int = Query(default=0, ge=0, le=1_000_000_000),
     ) -> JSONResponse:
+        """The caller's documents, newest first. The first page also names the files that are still
+        being read, or could not be finished (``reading``, ADR-096): they are not documents yet."""
         await enforce_rate_limit(request, caller, "read")
+        reading = await still_reading(caller) if offset == 0 else None
         documents = await container.documents.list_active(
             owner_id=caller.knowledge_owner, limit=limit, offset=offset
         )
@@ -564,7 +642,8 @@ def register_knowledge_ops(
                         "file": d.metadata.get("file"),
                     }
                     for d in documents
-                ]
+                ],
+                **({"reading": reading} if reading is not None else {}),
             }
         )
 
