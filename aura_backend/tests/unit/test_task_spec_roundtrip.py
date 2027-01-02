@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import pytest
 
 from aura_core.domain.caller_context import CallerContext
+from aura_core.domain.company_ask import CompanyAskScope
 from aura_core.domain.custom_agents import CustomAgent
 from aura_core.domain.identifiers import CorrelationId, SessionId, UserId
 from aura_core.domain.images import ImageInput
@@ -98,6 +99,7 @@ REFUSED_SAMPLES = {
     "image_names": ("meter.jpg",),
     "image_description_limit": 3,
     "image_description_storage": ("ws-1", None, None),
+    "company_scope": CompanyAskScope(company="acme", company_name="Acme", person="u_7", tables=frozenset({"orders"})),
     "response_schema": {"type": "object"},
     "pinned_model": "some-model",
     "pinned_skill": "meeting-notes",
