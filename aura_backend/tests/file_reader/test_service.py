@@ -308,11 +308,12 @@ class TestRecordings:
         assert broken.details["reason"] == "damaged"
 
     @needs("ffmpeg", "ffprobe", "tesseract")
-    def test_a_film_gives_its_sound_and_the_words_in_its_pictures(self, tmp_path) -> None:
+    def test_a_film_gives_its_sound_and_the_words_in_its_pictures(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setenv("OMP_THREAD_LIMIT", "2")  # as the service sets it for each file's process
         (tmp_path / "s.png").write_bytes(_bytes(_picture("SALE 50 PERCENT"), "PNG"))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-t", "12", "-i", str(tmp_path / "s.png"), "-f", "lavfi",
                         "-i", "sine=duration=12", "-pix_fmt", "yuv420p", "-c:v", "mpeg4", str(tmp_path / "f.mp4")], check=True)
-        programs = _programs(tmp_path, listen=lambda wav: (iter([(0, 3, "Welcome to the shop")]), "en"))
+        programs = _programs(tmp_path, until=time.monotonic() + 300, listen=lambda wav: (iter([(0, 3, "Welcome to the shop")]), "en"))
         read = read_attachment("Shop tour.mp4", (tmp_path / "f.mp4").read_bytes(), opener=programs)
         assert "Welcome to the shop" in read.text and read.text.count("SALE") == 1
         assert read.details["pictures"] == 12 and read.details["family"] == "video"
