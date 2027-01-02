@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useCompanies } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Field, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe } from "@/lib/api";
+import type { MessageKey } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/context";
 import type { Approval, Me } from "@/lib/types";
 
@@ -21,6 +23,40 @@ function statusTone(status: string) {
   if (status === "rejected" || status === "expired") return "bad" as const;
   if (status === "pending") return "warn" as const;
   return "neutral" as const;
+}
+
+const KIND_NAMES: Record<string, MessageKey> = {
+  connector_registration: "approvals.kind.connector",
+  blueprint_deployment: "approvals.kind.blueprint",
+};
+
+/**
+ * Which connected system a source or a set of tools belongs to. The summary only says "Deploy blueprint
+ * v1", and two systems each have one. An Admin has no list of systems, so they see its short address.
+ */
+function SystemLine({ row }: { row: Approval }) {
+  const { t } = useI18n();
+  const { companies } = useCompanies();
+  const slug = row.payload?.project_id;
+  if (!SUPER_ADMIN_KINDS.has(row.kind) || typeof slug !== "string" || !slug) return null;
+  return (
+    <div className="text-[13px] font-normal text-muted" data-testid="approval-system">
+      {t("approvals.forSystem", { name: companies?.find((c) => c.slug === slug)?.name ?? slug })}
+    </div>
+  );
+}
+
+/** The kind in words where there are some, with the gateway's own name for it. */
+function Kind({ kind }: { kind: string }) {
+  const { t } = useI18n();
+  const key = KIND_NAMES[kind];
+  return key ? (
+    <>
+      {t(key)} <span className="text-[12px] break-all text-faint">{kind}</span>
+    </>
+  ) : (
+    kind
+  );
 }
 
 /** The start of a digest, enough to tell two apart at a glance; the whole one is in the title. */
@@ -49,9 +85,14 @@ function DecideDialog({ row, approve, onDecided }: { row: Approval; approve: boo
             className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-sm border border-line bg-surface-variant px-3.5 py-3 text-[13px]"
           >
             <dt className="text-muted">{t("approvals.colSummary")}</dt>
-            <dd className="font-medium break-words">{row.summary}</dd>
+            <dd className="font-medium break-words">
+              {row.summary}
+              <SystemLine row={row} />
+            </dd>
             <dt className="text-muted">{t("approvals.colKind")}</dt>
-            <dd className="break-words">{row.kind}</dd>
+            <dd className="break-words">
+              <Kind kind={row.kind} />
+            </dd>
             <dt className="text-muted">{t("common.digest")}</dt>
             <dd>
               <code className="text-xs break-all" title={row.artefact_digest}>
@@ -153,8 +194,13 @@ export default function ApprovalsPage() {
               : [];
             return (
               <TableRow key={row.id}>
-                <TableCell className="font-medium">{row.summary}</TableCell>
-                <TableCell className="text-muted">{row.kind}</TableCell>
+                <TableCell className="font-medium">
+                  {row.summary}
+                  <SystemLine row={row} />
+                </TableCell>
+                <TableCell className="text-muted">
+                  <Kind kind={row.kind} />
+                </TableCell>
                 <TableCell>
                   <code className="text-xs">{row.artefact_digest}</code>
                 </TableCell>

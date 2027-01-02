@@ -72,3 +72,13 @@ test("approving without a reason sends no note", async ({ page }) => {
   const row = page.getByRole("row").filter({ hasText: "Register the CRM connector" });
   await expect(row.getByTestId("approval-note")).toHaveCount(0);
 });
+
+test("a set of tools waiting to go live says which system it is for", async ({ page }) => {
+  await signInAsSuperAdmin(page);
+  await page.getByRole("link", { name: "Approvals" }).click();
+  const row = page.getByRole("row").filter({ hasText: "Deploy blueprint v3" });
+  await expect(row.getByTestId("approval-system")).toHaveText("For VELVET");
+  await expect(row).toContainText("Tools to go live");
+  await row.getByRole("button", { name: "Approve appr-bp" }).click();
+  await expect(page.getByTestId("approval-item")).toContainText("For VELVET");
+});
