@@ -503,7 +503,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # for every route that authenticates, so a new route is closed to services by default.
             route = request.scope.get("route")
             path = getattr(route, "path", request.url.path)
-            if not caller.service_key.allows(request.method, path):
+            if not caller.service_key.allows(request.method, path, request.path_params.get("company")):
                 await audit_service(request, caller, "service.denied", "refused", {"route": f"{request.method} {path}"})
                 raise HTTPException(
                     status_code=403,
@@ -3707,6 +3707,21 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
         Query=Query,
         Request=Request,
+    )
+
+    from .company_ask import register_company_ask_ops
+
+    register_company_ask_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        enforce_rate_limit=enforce_rate_limit,
+        client_ip=client_ip,
+        Request=Request,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
     )
 
     from .admin_service_keys import register_service_key_ops

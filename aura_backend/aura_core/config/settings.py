@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from typing import ClassVar, Any, Mapping, Sequence
 from urllib.parse import urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 from ..domain.client_updates import CLIENT_PLATFORMS, MAX_BUILD
 from ..domain.errors import ConfigurationError
@@ -2430,6 +2431,36 @@ class AdaptationSettings:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CompanyAskSettings:
+    """Questions asked from a company's own apps (ADR-096). They need a service key issued for that
+    company, so with no such key nothing here is reachable."""
+
+    #: Questions one person may ask in a day, and everyone in the company together.
+    person_daily: int = 20
+    company_daily: int = 100
+    #: Longest one answer may take before the question is given up and not counted.
+    answer_timeout_s: float = 90.0
+    #: The zone the day starts in, and what "today" means in a question.
+    timezone: str = "Africa/Cairo"
+
+    def __post_init__(self) -> None:
+        try:
+            ZoneInfo(self.timezone)
+        except (ValueError, OSError, KeyError) as exc:  # ZoneInfoNotFoundError is a KeyError
+            raise ConfigurationError("AURA_COMPANY_ASK_TIMEZONE is not a known time zone",
+                                     details={"value": self.timezone}) from exc
+
+    @classmethod
+    def from_env(cls) -> "CompanyAskSettings":
+        return cls(
+            person_daily=_int("COMPANY_ASK_PERSON_DAILY", 20, minimum=0, maximum=10_000),
+            company_daily=_int("COMPANY_ASK_COMPANY_DAILY", 100, minimum=0, maximum=100_000),
+            answer_timeout_s=_float("COMPANY_ASK_TIMEOUT_S", 90.0, minimum=10.0, maximum=300.0),
+            timezone=(_env("COMPANY_ASK_TIMEZONE", "") or "").strip() or "Africa/Cairo",
+        )
+
+
 def _drift_interval(value: float) -> float:
     """0 (off), or at least 15 minutes: each check reads every connector's catalog."""
     if value <= 0:
@@ -4314,6 +4345,7 @@ class AuraSettings:
     generated_media: GeneratedMediaSettings = field(default_factory=GeneratedMediaSettings)
     image_generation: ImageGenerationSettings = field(default_factory=ImageGenerationSettings)
     server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
+    company_ask: CompanyAskSettings = field(default_factory=CompanyAskSettings)
     approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
     parallel_agents: ParallelAgentsSettings = field(default_factory=ParallelAgentsSettings)
     care: CareSettings = field(default_factory=CareSettings)
@@ -4375,6 +4407,7 @@ class AuraSettings:
             generated_media=GeneratedMediaSettings.from_env(),
             image_generation=ImageGenerationSettings.from_env(),
             server_run_turns=ServerRunTurnSettings.from_env(),
+            company_ask=CompanyAskSettings.from_env(),
             approval_hold=ApprovalHoldSettings.from_env(),
             parallel_agents=ParallelAgentsSettings.from_env(),
             care=CareSettings.from_env(),

@@ -73,6 +73,7 @@ GET /api/v3/admin/client/update-policy  query=-  body=-  ok=200=ClientUpdatePoli
 GET /api/v3/admin/cloud-retention  query=-  body=-  ok=200=object
 GET /api/v3/admin/companies  query=-  body=-  ok=200=CompaniesReply
 GET /api/v3/admin/companies/{slug}  query=-  body=-  ok=200=CompanyReply
+GET /api/v3/admin/companies/{slug}/ask  query=-  body=-  ok=200=CompanyAskUseReply
 GET /api/v3/admin/companies/{slug}/members  query=-  body=-  ok=200=MembersReply
 GET /api/v3/admin/companies/{slug}/team/preview  query=access,workspace_id  body=-  ok=200=AccessChangeReply
 GET /api/v3/admin/connectors  query=state  body=-  ok=200=ConnectorListReply
@@ -149,6 +150,7 @@ GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=20
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}/preview  query=-  body=-  ok=200=object
 GET /api/v3/blueprint/{company}/agents  query=-  body=-  ok=200=CompanyAgentsReply
+GET /api/v3/blueprint/{company}/ask/{question_id}  query=person  body=-  ok=200=CompanyQuestionReply
 GET /api/v3/blueprint/{company}/tools  query=-  body=-  ok=200=CompanyToolsReply
 GET /api/v3/capabilities  query=-  body=-  ok=200=untyped
 GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
@@ -361,6 +363,7 @@ POST /api/v3/billing/apple/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/fawry/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/google/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/paymob/notify  query=-  body=-  ok=200=NotificationAck
+POST /api/v3/blueprint/{company}/ask  query=-  body=CompanyQuestion  ok=202=CompanyQuestionReply
 POST /api/v3/blueprint/{company}/chat  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/blueprint/{company}/chat/stream  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/chat  query=-  body=ChatRequest  ok=200=untyped
