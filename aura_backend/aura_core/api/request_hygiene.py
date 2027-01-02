@@ -8,7 +8,8 @@ NUL), so one check at the edge answers every route the same way: a 422 in the no
 envelope, never a 500 and never a database round trip.
 
 Only the path and query string are read; a request body is not buffered here. A JSON body that
-carries ``\\u0000`` is a separate door to the same failure and is not closed by this.
+carries ``\\u0000`` is a separate door to the same failure and is not closed by this: a body field
+that is stored as text takes ``Field(pattern=NO_NUL)``, which answers the same 422.
 """
 
 from __future__ import annotations
@@ -19,7 +20,10 @@ from urllib.parse import unquote_to_bytes
 
 from ..domain.errors import ValidationError
 
-__all__ = ["RejectNulMiddleware"]
+__all__ = ["NO_NUL", "RejectNulMiddleware"]
+
+#: For a request body's stored text: any characters but NUL, which Postgres text cannot hold.
+NO_NUL = r"^[^\x00]*$"
 
 _MESSAGE = "the request path and query may not contain a NUL (0x00) character"
 

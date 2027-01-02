@@ -52,6 +52,7 @@ from sqlalchemy import and_, false, func, literal, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from aura_core.api.request_hygiene import NO_NUL
 from aura_core.domain.identifiers import SessionId, UserId
 from infrastructure.db.base import get_db, is_configured
 from infrastructure.db.models import Conversation, Message
@@ -115,7 +116,7 @@ class ChatCreate(BaseModel):
 
     #: The client's own chat key. Omit to have one generated.
     id: str | None = Field(default=None, max_length=128)
-    title_enc: str | None = Field(default=None, max_length=MAX_TITLE_ENC_CHARS)
+    title_enc: str | None = Field(default=None, max_length=MAX_TITLE_ENC_CHARS, pattern=NO_NUL)
 
 
 class ChatUpdate(BaseModel):
@@ -123,7 +124,7 @@ class ChatUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title_enc: str | None = Field(default=None, max_length=MAX_TITLE_ENC_CHARS)
+    title_enc: str | None = Field(default=None, max_length=MAX_TITLE_ENC_CHARS, pattern=NO_NUL)
     pinned: bool | None = None
     archived: bool | None = None
 
@@ -533,9 +534,9 @@ class MessageUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    content_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS)
-    citations_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS)
-    tool_calls_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS)
+    content_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS, pattern=NO_NUL)
+    citations_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS, pattern=NO_NUL)
+    tool_calls_enc: str | None = Field(default=None, max_length=MAX_MESSAGE_ENC_CHARS, pattern=NO_NUL)
 
 
 def _message_key(value: str) -> uuid.UUID:
