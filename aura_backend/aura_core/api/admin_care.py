@@ -109,6 +109,10 @@ def register_care_ops(
     class CareRunsReply(BaseModel):
         runs: list[CareRunReply]
 
+    class CareNameReply(BaseModel):
+        en: str
+        ar: str
+
     class CareFaultReply(BaseModel):
         id: str
         kind: str
@@ -126,9 +130,25 @@ def register_care_ops(
         reason: str | None
         decided_by: str | None
         decided_at: str | None
+        #: In plain words, for a fault AURA knows. ``title`` is what the line itself said.
+        name: CareNameReply | None
+        meaning: CareNameReply | None
+        #: For a check on GitHub: when it last ran.
+        ran_at: str | None
+
+    class CareNoteReply(BaseModel):
+        key: str
+        service: str
+        count: int
+        name: CareNameReply
+        #: Why it is harmless.
+        reason: CareNameReply
 
     class CareFaultsReply(BaseModel):
         faults: list[CareFaultReply]
+        #: Lines the last look took for harmless. They are in no list of faults.
+        notes: list[CareNoteReply]
+        notes_at: str | None
 
     class CareRunnerReply(BaseModel):
         state: str
@@ -146,10 +166,6 @@ def register_care_ops(
 
     class CareAlertsReply(BaseModel):
         alerts_on: bool
-
-    class CareNameReply(BaseModel):
-        en: str
-        ar: str
 
     class CarePartReply(BaseModel):
         key: str
@@ -222,7 +238,7 @@ def register_care_ops(
         caller=Depends(principal),
     ) -> dict:
         require_super_admin(caller)
-        return {"faults": await care.faults(state, limit)}
+        return {"faults": await care.faults(state, limit), **await care.notes()}
 
     @router.post("/admin/care/faults/{fault_id}/set-aside", dependencies=idempotent, response_model=CareFaultReply)
     async def set_care_fault_aside(

@@ -62,6 +62,11 @@ class CareStore(Protocol):
         """Open faults not seen since then become ``gone``."""
         ...
 
+    async def retire_others(self, kind: str, keep: Sequence[str], now: datetime) -> int:
+        """Open faults of this kind whose fingerprint is not in ``keep`` become ``gone``: the rules changed, and
+        these rows are from the old ones."""
+        ...
+
     async def faults(self, *, state: str | None, limit: int) -> list[CareFault]:
         """Most serious first, then the newest sighting."""
         ...

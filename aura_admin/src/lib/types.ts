@@ -796,11 +796,22 @@ export type CareOverview = {
   alerts_on: boolean;
 };
 
+export type CareWords = { en: string; ar: string };
+
+/** A line that looks like a problem and is none: counted in the last look, never listed as a fault. */
+export type CareNote = { key: string; service: string; count: number; name: CareWords; reason: CareWords };
+
 export type CareFault = {
   id: string;
   kind: "log" | "request" | "check" | "health";
   service: string;
+  /** What the line itself said, cleaned. */
   title: string;
+  /** In plain words, for a fault AURA knows. */
+  name?: CareWords | null;
+  meaning?: CareWords | null;
+  /** For a check on GitHub: when it last ran. */
+  ran_at?: string | null;
   severity: CareSeverity;
   state: "open" | "set_aside" | "gone";
   count: number;

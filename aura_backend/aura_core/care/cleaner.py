@@ -15,7 +15,7 @@ import unicodedata
 
 from .words import ALSO_NAMES, Vocabulary
 
-__all__ = ["GAP", "LEVELS", "clean_path", "clean_text", "exception_of", "real_level"]
+__all__ = ["GAP", "LEVELS", "clean_path", "clean_text", "exception_of", "real_level", "without_prefix"]
 
 GAP = "…"
 MAX_CHARS = 240
@@ -54,6 +54,29 @@ _LEADING_LEVEL = re.compile(
 #: nginx: ``2027/01/01 08:00:00 [notice] 1#1: start worker process 30``
 _BRACKET_LEVEL = re.compile(r"\[(debug|info|notice|warn|error|crit|alert|emerg)\]")
 _TRACEBACK = "Traceback (most recent call last)"
+
+#: What programs put before their message. The named group is the program's own name for the part that wrote it.
+_PREFIXES: tuple[re.Pattern[str], ...] = tuple(re.compile(p) for p in (
+    # Python: ``2027-01-01 11:35:26,033 ERROR:searx.engines: (PID 589) ``
+    r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[,.]\d+ [A-Z]+:(?P<logger>[\w.\-]+): (?:\(PID \d+\) )?",
+    # Postgres: ``2027-01-01 02:05:38.830 UTC [528777] ERROR:  ``
+    r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? [A-Z]{3,5} \[\d+\] (?:[\w@\[\]\-]+ )?[A-Z]+:  ?",
+    # nginx: ``2027/01/01 08:00:00 [error] 30#30: *71 ``
+    r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \[[a-z]+\] \d+#\d+: (?:\*\d+ )?",
+    # Celery: ``[2027-01-01 10:00:00,1: INFO/MainProcess] ``
+    r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[,.]\d+: [A-Z]+/[\w\-]+\] ",
+    # uvicorn: ``INFO:     ``
+    r"(?:DEBUG|INFO|WARNING|ERROR|CRITICAL):\s+",
+))
+
+
+def without_prefix(line: str) -> tuple[str, str]:
+    """``(message, logger)`` of one line: what it says, without its date, level, process and program."""
+    for pattern in _PREFIXES:
+        found = pattern.match(line)
+        if found:
+            return line[found.end():], found.groupdict().get("logger") or ""
+    return line, ""
 
 
 def real_level(line: str, label: str = "") -> str:

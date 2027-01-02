@@ -20,6 +20,7 @@ __all__ = [
 ]
 
 MAX_REASON_CHARS = 300
+DAYS_TO_RISE = 3
 
 
 class CareJob:
@@ -59,6 +60,12 @@ class Severity:
     def worse(cls, a: str, b: str) -> str:
         return min(a, b, key=cls.ALL.index)
 
+    @classmethod
+    def after(cls, severity: str, days: int) -> str:
+        """A fault that came on :data:`DAYS_TO_RISE` different days is one step more serious. Never critical: that
+        stays for AURA being down and for people who cannot sign in or pay."""
+        return {cls.LOW: cls.MEDIUM, cls.MEDIUM: cls.HIGH}.get(severity, severity) if days >= DAYS_TO_RISE else severity
+
 
 class FaultKind:
     LOG = "log"
@@ -95,6 +102,8 @@ class Observation:
     method: str = ""
     path: str = ""
     status: int = 0
+    #: When a check itself last ran, which can be long before the look that saw it failing.
+    ran_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +165,8 @@ class CareRun:
     requested_by: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
-    #: Counts and source names only: read, unread, partial, seen, opened, came_back, open.
+    #: Counts, source names and the keys of harmless notes only: read, unread, partial, seen, opened, came_back, open,
+    #: notes.
     summary: Mapping[str, Any] = field(default_factory=dict)
     #: A short code when it failed: ``no_source``, ``interrupted``, ``error``.
     reason: str | None = None

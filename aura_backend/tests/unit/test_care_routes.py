@@ -100,7 +100,9 @@ def test_a_schedule_that_makes_no_sense_is_refused(client, body) -> None:
 
 def test_a_fault_is_set_aside_and_taken_back(client, container) -> None:
     asyncio.run(container.care_store.record_faults([a_fault()], NOW))
-    (fault,) = call(client, "GET", "/faults?state=open").json()["faults"]
+    answer = call(client, "GET", "/faults?state=open").json()
+    (fault,) = answer["faults"]
+    assert (fault["name"], fault["ran_at"], answer["notes"], answer["notes_at"]) == (None, None, [], None)
     assert call(client, "GET", "").json()["open"] == {"critical": 0, "high": 0, "medium": 1, "low": 0}
     aside = call(client, "POST", f"/faults/{fault['id']}/set-aside", {"reason": " billing is off "}).json()
     assert (aside["state"], aside["reason"]) == ("set_aside", "billing is off")

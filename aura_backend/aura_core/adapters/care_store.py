@@ -27,13 +27,16 @@ def merged(known: CareFault, seen: SeenFault, now: datetime) -> CareFault:
     """A fault seen again. Its newest samples come first; a gone one opens again and may be alerted again."""
     back = known.state == FaultState.GONE
     samples = tuple(dict.fromkeys(seen.samples + known.samples))[:_SAMPLES]
+    days = merge_days(known.days, seen.last_at.date().isoformat(), seen.count, now)
+    # By the rule's own level, so it rises one step in all, not one for each look.
+    severity = Severity.after(seen.severity, len(days))
     return replace(
         known, title=seen.title, part=seen.part, samples=samples, count=known.count + seen.count,
         # Open, the worst it has been; back after it went, what it is now.
-        severity=seen.severity if back else Severity.worse(known.severity, seen.severity),
+        severity=severity if back else Severity.worse(known.severity, severity),
         state=FaultState.OPEN if back else known.state, came_back=known.came_back or back,
         first_seen_at=min(known.first_seen_at, seen.first_at), last_seen_at=max(known.last_seen_at, seen.last_at),
-        days=merge_days(known.days, seen.last_at.date().isoformat(), seen.count, now),
+        days=days,
         alerted_at=None if back or (known.severity != seen.severity == Severity.CRITICAL) else known.alerted_at,
         updated_at=now,
     )
@@ -123,6 +126,13 @@ class InMemoryCareStore:
         for fault in quiet:
             self._faults[fault.id] = replace(fault, state=FaultState.GONE, updated_at=now)
         return len(quiet)
+
+    async def retire_others(self, kind: str, keep: Sequence[str], now: datetime) -> int:
+        others = [f for f in self._faults.values()
+                  if f.state == FaultState.OPEN and f.kind == kind and f.fingerprint not in keep]
+        for fault in others:
+            self._faults[fault.id] = replace(fault, state=FaultState.GONE, updated_at=now)
+        return len(others)
 
     async def faults(self, *, state: str | None, limit: int) -> list[CareFault]:
         rows = [f for f in self._faults.values() if state is None or f.state == state]

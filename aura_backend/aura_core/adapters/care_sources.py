@@ -244,7 +244,8 @@ class GitHubChecks:
             if name and run.get("conclusion") in ("failure", "timed_out", "startup_failure"):
                 found.append(Observation(
                     kind=FaultKind.CHECK, service="GitHub", at=until,
-                    text=f"the check {name.group(1)} fails on main"))
+                    text=f"the check {name.group(1)} fails on main",
+                    ran_at=_parse_time(run.get("run_started_at") or run.get("created_at"))))
         # Seen now, whenever it ran: a check that was not run again is still failing.
         return SourceReading(tuple(found))
 

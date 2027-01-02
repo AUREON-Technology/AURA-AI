@@ -13,14 +13,14 @@ from datetime import datetime, timedelta
 from typing import Any, Mapping, Sequence
 
 from ..domain.care import (
-    CareJob, CareRun, CareSchedule, FaultState, Observation, RunState, RunTrigger, Severity, default_schedule,
-    new_run_id,
+    CareJob, CareRun, CareSchedule, FaultKind, FaultState, Observation, RunState, RunTrigger, SeenFault, Severity,
+    default_schedule, new_run_id,
 )
 from ..domain.errors import ConflictError
 from ..ports.care import CareSource, CareStore
-from .findings import find_faults
+from .findings import RULES, find, find_faults
 from .parts import snapshot
-from .service import MAP_KEY, RUNNER_KEY
+from .service import MAP_KEY, RULES_KEY, RUNNER_KEY
 from .words import Vocabulary
 
 __all__ = ["CareRunner"]
@@ -38,6 +38,7 @@ GONE_AFTER = timedelta(days=7)
 RUNS_KEPT = timedelta(days=180)
 SAMPLES_KEPT = timedelta(days=30)
 _CURSOR = "cursor:"
+_LOGS = "logs"
 
 
 class CareRunner:
@@ -130,9 +131,16 @@ class CareRunner:
         until = self._clock.now()
         seen: list[Observation] = []
         read, unread, partial = [], [], []
+        new_rules = (await self._store.value(RULES_KEY) or {}).get("version") != RULES
+        logs_since = until
         for source in self._sources:
             try:
-                reading = await source.read(await self._since(source.name, until), until)
+                since = await self._since(source.name, until)
+                if source.name == _LOGS:
+                    logs_since = since
+                    if new_rules:
+                        since = min(since, until - FIRST_WINDOW)
+                reading = await source.read(since, until)
             except Exception as exc:  # noqa: BLE001 -- one source that is away must not lose the others
                 logger.warning("system care could not read a source",
                                extra={"source": source.name, "error": type(exc).__name__})
@@ -143,8 +151,16 @@ class CareRunner:
                 partial.append(source.name)
             seen.extend(reading.observations)
         # In a thread: cleaning some thousands of lines takes seconds, and the beat must go on meanwhile.
-        faults = await asyncio.to_thread(find_faults, seen, self._words)
+        findings = await asyncio.to_thread(find, seen, self._words)
+        faults, cleared = findings.faults, 0
+        if new_rules and _LOGS in read:
+            faults = await self._not_counted_yet(faults, seen, logs_since)
         recorded: Mapping[str, int] = await self._store.record_faults(faults, until)
+        if new_rules and _LOGS in read:
+            # Rows made by the old rules would stand beside their new ones for a week.
+            cleared = await self._store.retire_others(
+                FaultKind.LOG, [f.fingerprint for f in findings.faults], until)
+            await self._store.put_value(RULES_KEY, {"version": RULES}, until)
         # Only now: a look that failed above reads the same time again.
         for name in read:
             await self._store.put_value(_CURSOR + name, {"until": until.isoformat()}, until)
@@ -154,9 +170,21 @@ class CareRunner:
         still_open = await self._store.faults(state=FaultState.OPEN, limit=500)
         return {
             "read": read, "unread": unread, "partial": partial, "seen": len(seen), "faults": len(faults), **recorded,
-            "gone": gone, "map": mapped,
+            "gone": gone + cleared, "map": mapped,
+            "notes": [{"key": key, "service": service, "count": count}
+                      for (key, service), count in sorted(findings.notes.items(), key=lambda n: (-n[1], n[0]))],
             "open": {s: sum(f.severity == s for f in still_open) for s in Severity.ALL},
         }
+
+    async def _not_counted_yet(
+        self, faults: list[SeenFault], seen: list[Observation], logs_since: datetime,
+    ) -> list[SeenFault]:
+        """After a change of rules the last day is read again. A row the list already had counted that day, so of it
+        only what came since the last look is added."""
+        had = {f.fingerprint for f in await self._store.faults(state=None, limit=10_000)}
+        since = [o for o in seen if o.kind != FaultKind.LOG or o.at > logs_since]
+        new = {f.fingerprint: f for f in await asyncio.to_thread(find_faults, since, self._words)}
+        return [f for f in (new.get(f.fingerprint) if f.fingerprint in had else f for f in faults) if f is not None]
 
     async def _read_map(self, now: datetime) -> bool:
         """Which files each part is made of at the commit this process runs, and when a part last changed."""
