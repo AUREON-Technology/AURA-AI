@@ -653,10 +653,12 @@ class KnowledgeEngine:
                 owner_id=owner_id,
             )
             logger.info("graph updated", extra=report.as_dict() | {"rejected": len(report.rejected)})
-        except Exception:
+        except Exception as exc:
             # Graph extraction is an enhancement. Failing it must not fail the ingestion that
-            # the user actually asked for.
-            logger.warning("graph extraction failed", extra={"document": document.id.value})
+            # the user actually asked for. The nightly check reads the document again
+            # (``graph_catch_up.py``).
+            logger.warning("graph extraction failed",
+                           extra={"document": document.id.value, "error": type(exc).__name__})
         if superseded:
             # Separate from extraction on purpose: even if the new version's extraction failed,
             # what only the old version said must stop being a current fact.
@@ -665,10 +667,10 @@ class KnowledgeEngine:
                     document_id=document.id.value, current_version=document.version,
                     owner_id=owner_id,
                 )
-            except Exception:
+            except Exception as exc:
                 logger.warning(
                     "graph retirement of superseded version failed",
-                    extra={"document": document.id.value},
+                    extra={"document": document.id.value, "error": type(exc).__name__},
                 )
 
     async def delete_document(self, document_id: DocumentId, *, owner_id: UserId | None) -> int:
@@ -735,6 +737,14 @@ class KnowledgeEngine:
             # there would remove the rollback (they go only with the backfill's cleanup step).
             skip_owners=frozenset({GLOBAL_OWNER}) if self._global is not None else frozenset(),
         )
+
+    def graph_catch_up(self) -> Any:
+        """Documents the knowledge graph should rest on and does not. ``None`` without a graph."""
+        from .graph_catch_up import GraphCatchUp
+
+        if self._graph_pipeline is None or self._graph is None:
+            return None
+        return GraphCatchUp(documents=self._documents, graph=self._graph, pipeline=self._graph_pipeline)
 
     async def erase_owner(self, owner_id: UserId) -> int:
         """Erasure: everything ``owner_id`` ever ingested, gone from every index and the store.

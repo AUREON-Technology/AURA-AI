@@ -57,6 +57,10 @@ daily at 03:50 UTC where a beat exists. **Railway has no beat today**: run `scri
 Railway cron service (daily) or the alerts above never get a value (the stale alert is silent until the
 first success, like the other cron alerts).
 
+The same task then reads again the documents the **knowledge graph** is missing (ADR-005, "What is lost is read again")
+and adds its counts to the result under `knowledge_graph`: `documents`, `missing`, `outdated`, `read_again`, `repaired`,
+`failures`. A document without any fact the extractor knows counts as `missing` every night; that is not a fault.
+
 ## Evidence
 
 `tests/unit/test_vector_reconciler.py` (12 tests): half the points of a collection dropped, then reconciled

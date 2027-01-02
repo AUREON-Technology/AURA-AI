@@ -94,6 +94,18 @@ class PostgresGraphStore:
 
     # -- writes --------------------------------------------------------------------------
 
+    @staticmethod
+    async def _take_turn(conn: Any, owner: str) -> None:
+        """One writer at a time for each owner's graph, until the transaction ends.
+
+        The nightly refresh ingests three sources at once, and their documents name the same topics
+        in different orders: two writers then held what the other needed, and Postgres threw one
+        whole document's facts away (116 times between 2026-12-14 and 2027-01-01). Writing in a
+        fixed order would also end that, but two documents that bring the same *new* topic together
+        would still overwrite each other's aliases and count, as there is no row to lock yet.
+        """
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('aura-graph:' || $1, 0))", owner)
+
     async def apply(self, delta: GraphDelta, *, owner_id: UserId | None) -> None:
         owner = _owner(owner_id)
         now = datetime.now(timezone.utc)
@@ -101,6 +113,7 @@ class PostgresGraphStore:
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
+                    await self._take_turn(conn, owner)
                     for entity in delta.entities:
                         await self._upsert_entity(conn, owner, entity, now)
                     for relation in delta.relations:
@@ -341,6 +354,7 @@ class PostgresGraphStore:
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
+                    await self._take_turn(conn, owner)
                     entity_rows = await conn.fetch(
                         """
                         UPDATE aura_graph_entity_provenance SET retired_at = $4
@@ -387,6 +401,7 @@ class PostgresGraphStore:
         try:
             async with pool.acquire() as conn:
                 async with conn.transaction():
+                    await self._take_turn(conn, owner)
                     relation_rows = await conn.fetch(
                         f"""
                         DELETE FROM aura_graph_relation_provenance
@@ -448,6 +463,29 @@ class PostgresGraphStore:
         return removed
 
     # -- reads ---------------------------------------------------------------------------
+
+    async def live_documents(self, *, owner_id: UserId | None) -> Mapping[str, frozenset[int]]:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT document_id, document_version FROM aura_graph_entity_provenance
+                    WHERE owner_id = $1 AND retired_at IS NULL AND document_id IS NOT NULL
+                      AND document_version IS NOT NULL
+                    UNION
+                    SELECT document_id, document_version FROM aura_graph_relation_provenance
+                    WHERE owner_id = $1 AND retired_at IS NULL AND document_id IS NOT NULL
+                      AND document_version IS NOT NULL
+                    """,
+                    _owner(owner_id),
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not list graph documents: {exc}") from exc
+        found: dict[str, set[int]] = {}
+        for row in rows:
+            found.setdefault(row["document_id"], set()).add(row["document_version"])
+        return {document: frozenset(versions) for document, versions in found.items()}
 
     async def get_entity(self, key: str, *, owner_id: UserId | None) -> Entity | None:
         pool = await self._pool._get_pool()

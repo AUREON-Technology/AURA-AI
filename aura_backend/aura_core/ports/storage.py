@@ -522,6 +522,11 @@ class GraphStore(Protocol):
         """Every provenance record (live and retired) of one entity or one relation."""
         ...
 
+    async def live_documents(self, *, owner_id: UserId | None) -> Mapping[str, frozenset[int]]:
+        """Which versions of which documents this owner's current facts rest on. What the nightly
+        check compares with the active documents (``knowledge/graph_catch_up.py``)."""
+        ...
+
     async def retire_document(
         self, document_id: str, *, owner_id: UserId | None, keep_version: int | None = None,
         at: datetime | None = None,

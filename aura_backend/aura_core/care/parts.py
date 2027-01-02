@@ -64,7 +64,7 @@ code.pairing | Pairing a computer | ربط الكمبيوتر | B/services/devic
 knowledge.uploads | Uploads | رفع الملفات | C/knowledge/* C/api/knowledge.py C/domain/knowledge.py C/domain/documents.py C/domain/extraction.py C/ports/documents.py C/ports/extraction.py C/adapters/memory_extractor.py C/adapters/tesseract_ocr.py F/knowledge/* K/ai/knowledge/*
 knowledge.sources | Knowledge sources | مصادر المعرفة | C/learning/* C/adapters/postgres_sources.py C/*advisories* C/adapters/osv_feed.py P/knowledge/*
 knowledge.passages | Finding passages | إيجاد الفقرات | C/rag/* C/knowledge/retrieval.py C/knowledge/reranking.py C/knowledge/index_manager.py C/adapters/qdrant_*.py C/llm/embeddings.py B/services/rag.py
-knowledge.graph | Knowledge graph | خريطة المعرفة | C/domain/graph.py C/adapters/postgres_graph.py C/knowledge/graph_pipeline.py C/tools/graph_tools.py
+knowledge.graph | Knowledge graph | خريطة المعرفة | C/domain/graph.py C/adapters/postgres_graph.py C/knowledge/graph_*.py C/tools/graph_tools.py
 knowledge.web | Web search | البحث في الويب | C/tools/websearch.py C/tools/web_intent.py C/security/pinned_http.py deploy/searxng/*
 knowledge.research | Research Agent | وكيل البحث | C/tools/research.py C/kernel/research_handoff.py C/knowledge/content_policy.py C/tools/open/autonomous_research_and_synthesis_tool.py C/tools/open/research_ext.py
 # personal | Memory and personal | الذاكرة والشخصي
