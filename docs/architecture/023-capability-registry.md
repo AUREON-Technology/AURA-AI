@@ -12,7 +12,7 @@ system itself, which ones apply.
 
 1. **Capabilities are data:** `aura_core/adaptation/capabilities/*.yaml` declares primitives
    (`entity.lookup`, `entity.search`, `entity.list_filtered`, `relation.traverse`,
-   `metric.aggregate`, `state.timeline`, `workflow.status`, `document.qa`, …). Each has
+   `entity.figures` (ADR-098), `metric.aggregate`, `state.timeline`, `workflow.status`, `document.qa`, …). Each has
    `requires` (predicates over AUSM), `produces` (tool, agent, UI and eval templates), `risk` and
    `cost`.
 2. **Planning is predicate matching plus scoring** (relevance, risk, cost) over the twin. Every
