@@ -56,11 +56,19 @@ def register_company_ask_ops(
         left_today: int
         resets_at: str
 
+    class CompanyAskKey(BaseModel):
+        key_id: str
+        name: str
+        created_at: str
+        created_by: str
+
     class CompanyAskUseReply(BaseModel):
         used: int
         allowed: int
         per_person: int
         resets_at: str
+        #: The company's keys that still work, newest first. Never a token: AURA does not have it.
+        keys: list[CompanyAskKey]
 
     def service(caller: Any) -> Any:
         found = getattr(container, "company_ask", None)
@@ -88,12 +96,16 @@ def register_company_ask_ops(
 
     @router.get("/admin/companies/{slug}/ask", response_model=CompanyAskUseReply)
     async def company_ask_use(slug: str, caller=Depends(principal)) -> JSONResponse:
-        """Today's questions from the company's own apps, for the console."""
+        """Today's questions from the company's own apps, and the keys they may ask with."""
         require_super_admin(caller)
         asking = getattr(container, "company_ask", None)
         if asking is None:
             raise NotFoundError("company not found")
         await container.companies.get(slug)
         use = await asking.use_today(slug)
+        keys = [k for k in await container.service_keys.list() if k.company == slug and k.revoked_at is None]
         return JSONResponse(content={"used": use.used, "allowed": use.allowed, "per_person": use.per_person,
-                                     "resets_at": use.resets_at.isoformat()})
+                                     "resets_at": use.resets_at.isoformat(),
+                                     "keys": [{"key_id": k.key_id, "name": k.name, "created_by": k.created_by,
+                                               "created_at": k.created_at.isoformat()}
+                                              for k in sorted(keys, key=lambda k: k.created_at, reverse=True)]})

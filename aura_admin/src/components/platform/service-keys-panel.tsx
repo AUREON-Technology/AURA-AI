@@ -36,7 +36,16 @@ const DEFAULT_ROUTES = ["POST /api/v3/chat"];
 const NAME = /^[a-z][a-z0-9-]{1,47}$/;
 
 /** The one-time token, kept in this component's memory only: never storage, a URL or a log. */
-function TokenPanel({ issued, onDismiss }: { issued: IssuedServiceKey; onDismiss: () => void }) {
+export function TokenPanel({
+  issued,
+  onDismiss,
+  body,
+}: {
+  issued: IssuedServiceKey;
+  onDismiss: () => void;
+  /** Where this token goes, when the page knows. */
+  body?: string;
+}) {
   const { t } = useI18n();
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
 
@@ -57,7 +66,7 @@ function TokenPanel({ issued, onDismiss }: { issued: IssuedServiceKey; onDismiss
             <KeyRound aria-hidden="true" className="size-4" />
             {t("serviceKeys.tokenTitle", { name: issued.key.name })}
           </CardTitle>
-          <CardDescription>{t("serviceKeys.tokenBody", { principal: issued.key.principal })}</CardDescription>
+          <CardDescription>{body ?? t("serviceKeys.tokenBody", { principal: issued.key.principal })}</CardDescription>
         </div>
       </CardHeader>
       <code

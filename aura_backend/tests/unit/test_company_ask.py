@@ -330,8 +330,13 @@ class TestWhoMayAsk:
     def test_a_revoked_key_stops_at_once(self, shop) -> None:
         key = next(k for k in shop.client.get("/api/v3/admin/service-keys", headers=ADMIN).json()["keys"])
         assert key["company"] == "velvet"
+        listed = shop.client.get("/api/v3/admin/companies/velvet/ask", headers=ADMIN).json()["keys"]
+        assert [k["key_id"] for k in listed] == [key["key_id"]]
+        assert set(listed[0]) == {"key_id", "name", "created_at", "created_by"}
+        assert shop.client.get("/api/v3/admin/companies/acme/ask", headers=ADMIN).json()["keys"] == []
         assert shop.client.post(f"/api/v3/admin/service-keys/{key['key_id']}/revoke", headers=ADMIN).status_code == 200
         assert shop.ask().status_code == 401
+        assert shop.client.get("/api/v3/admin/companies/velvet/ask", headers=ADMIN).json()["keys"] == []
 
     def test_a_key_is_issued_only_for_a_company_that_exists(self, shop) -> None:
         body = {"name": "x-server", "routes": [ask_route("nope")]}

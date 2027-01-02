@@ -15,7 +15,9 @@ mounted. New work must target v3.
 `Authorization: Bearer aurask_<key_id>_<secret>`, issued by a Super Admin
 ([Service keys](#service-keys)). A key reaches only the routes it was issued for (403 elsewhere,
 WebSockets included), has its own per-minute rate, and a service turn never uses memory, tools or
-a session. See [ADR-029](../architecture/029-service-principals-and-caller-context.md).
+a session. See [ADR-029](../architecture/029-service-principals-and-caller-context.md). The one key that
+reaches tools is a company's, on that company's `ask` address
+([ADR-096](../architecture/096-company-questions-from-its-own-apps.md)).
 
 ---
 
@@ -624,6 +626,7 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `GET /admin/companies/{slug}/team/preview` | SuperAdmin | `workspace_id`, `access` (`admins` or `everyone`): who would keep, lose and gain the system. Without `workspace_id`, if it were detached. Changes nothing; returns `seen` |
 | `PUT /admin/companies/{slug}/team` | SuperAdmin | `{workspace_id, access, seen}`: attach the system to a team, or change who in it may use it. 409 when the people changed since `seen`, or the team already has a system (ADR-094) |
 | `DELETE /admin/companies/{slug}/team?seen=` | SuperAdmin | Detach: the system's own email list counts again |
+| `GET /admin/companies/{slug}/ask` | SuperAdmin | Questions asked today from the company's own apps: `{used, allowed, per_person, resets_at, keys}` (ADR-096) |
 | `POST /admin/users/{subject}/forget` | SuperAdmin | GDPR erase; returns counts only |
 | `GET /admin/me` | Developer+ | Resolved role for the console chrome |
 
@@ -642,7 +645,9 @@ The fields of an issue request:
 
 - **`name`:** a lower-case slug, such as `svc-flame`. The key acts as `service:<name>`.
 - **`routes`:** drawn from `POST /api/v3/chat` and `POST /api/v3/knowledge/documents`. The
-  default is chat only.
+  default is chat only. `POST /api/v3/blueprint/<company>/ask`, with a company's own slug in it, is a
+  third kind: it stands alone on its key and opens that address and its answers, for that company.
+  Calls and answers: [VELVET runbook 10.5](velvet-integration-runbook.md).
 - **`rate_per_minute`:** 1–600 turns per minute, default 10. A key over its rate gets a 429 with
   `Retry-After`.
 

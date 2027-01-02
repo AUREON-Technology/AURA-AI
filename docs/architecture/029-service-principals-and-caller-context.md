@@ -3,7 +3,9 @@
 **Status:** Accepted (built, not proven live) · **Date:** 2026-10-05 · **Drives:** the first
 external integration, Flame in Freefall (`FCDS-College/Nasa`,
 `docs/AURA_INTEGRATION_REQUIREMENTS.md` AR-4/AR-5/AR-6) · **Related:** ADR-006 (trust channels),
-ADR-022 (untrusted discovered text), ADR-025 (output schemas), AP12a (scoped API keys)
+ADR-022 (untrusted discovered text), ADR-025 (output schemas), AP12a (scoped API keys) ·
+**Amended by:** [ADR-096](096-company-questions-from-its-own-apps.md) (a key made for one company may ask that
+company's live tools, on one route and nothing else)
 
 ## Context
 
