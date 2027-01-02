@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
+import 'package:aura_client/core/files/file_details.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
@@ -243,12 +244,21 @@ class TaskAttachment {
     required this.status,
     this.chars = 0,
     this.notes = const [],
+    this.state = 'ready',
+    this.details = FileDetails.none,
   });
 
   final String id;
   final String name;
   final int bytes;
   final String kind;
+
+  /// `ready`, `reading` (the server is still at it; ask again with [taskAttachmentReaderProvider])
+  /// or `failed`.
+  final String state;
+
+  /// The file's real type and how much of it was read; [FileDetails.none] from an older server.
+  final FileDetails details;
 
   /// read | partly_read | unreadable: an image or audio file is attached and named, but its
   /// contents are not text the analyst can read.
@@ -264,8 +274,23 @@ class TaskAttachment {
         status: json['status']?.toString() ?? 'unreadable',
         chars: (json['chars'] as num?)?.toInt() ?? 0,
         notes: (json['notes'] is List) ? [for (final n in json['notes'] as List) n.toString()] : const [],
+        state: json['state']?.toString() ?? 'ready',
+        // The archive's own list comes beside the details here, not inside them.
+        details: FileDetails.fromJson(
+            json['details'] is Map ? {...json['details'] as Map, 'members': json['members']} : null),
       );
 }
+
+/// Looks again at an attachment the server was still reading when it was uploaded.
+final taskAttachmentReaderProvider = Provider<Future<TaskAttachment> Function(String id)>(
+  (ref) => (id) async {
+    final decoded = await ref.read(auraApiClientProvider).json(
+          method: 'GET',
+          path: '/api/v3/agents/tasks/attachments/${Uri.encodeComponent(id)}',
+        );
+    return TaskAttachment.fromJson(_asMap(decoded['attachment']));
+  },
+);
 
 /// Uploads one file and answers what the server could read of it. A provider so tests can stand in
 /// for the multipart request, which [AuraApiClient] does not carry (the knowledge upload builds its
@@ -278,14 +303,21 @@ final taskAttachmentUploaderProvider = Provider<Future<TaskAttachment> Function(
 /// (`agent_tasks.max_attachment_bytes`, INT-001). Null when the server does not say (an older
 /// gateway) or cannot be asked: the server enforces its limit either way, this only lets the app
 /// say so before it sends a file that cannot be accepted.
-final taskAttachmentLimitProvider = FutureProvider.autoDispose<int?>((ref) async {
+final taskAttachmentLimitProvider =
+    FutureProvider.autoDispose<int?>((ref) async => (await ref.watch(taskAttachmentRulesProvider.future)).limit);
+
+/// The limit above, and whether the server takes any type and says what it read of it (ADR-095).
+final taskAttachmentRulesProvider = FutureProvider.autoDispose<({int? limit, bool anyType})>((ref) async {
   try {
     final decoded = await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/capabilities');
     final tasks = decoded['agent_tasks'];
     final limit = tasks is Map ? tasks['max_attachment_bytes'] : null;
-    return limit is num && limit > 0 ? limit.toInt() : null;
+    return (
+      limit: limit is num && limit > 0 ? limit.toInt() : null,
+      anyType: tasks is Map && tasks['any_type'] == true,
+    );
   } catch (_) {
-    return null;
+    return (limit: null, anyType: false);
   }
 });
 
@@ -297,7 +329,7 @@ Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) 
   final client = http.Client();
   Future<http.StreamedResponse> send() async {
     final token = await tokens.getValidAccessToken();
-    final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments'))
+    final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments?any_type=true'))
       ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     request.headers.addAll(await workspaceHeaders(ref));

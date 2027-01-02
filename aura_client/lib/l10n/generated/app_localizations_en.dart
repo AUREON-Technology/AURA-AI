@@ -5676,6 +5676,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newProjectAttach => 'Attach files';
 
   @override
+  String newProjectAttachAny(int megabytes) {
+    return 'Any file, up to $megabytes MB each. AURA reads what it can and lists the rest by name.';
+  }
+
+  @override
   String get newProjectAttachNote =>
       'Any type. Documents, spreadsheets, PDFs, code, text and ZIPs are read in full for the analyst; other files are attached by name.';
 
@@ -11830,4 +11835,380 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerFileFullSaved =>
       'Only the changes are kept while the workspace is asleep. Ask AURA to open the file to see all of it.';
+
+  @override
+  String fileTypeName(String code, String label) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'pdf': 'PDF',
+      'docx': 'Word',
+      'doc': 'Word 97',
+      'odt': 'OpenDocument text',
+      'rtf': 'RTF',
+      'pages': 'Apple Pages',
+      'xlsx': 'Excel',
+      'xls': 'Excel 97',
+      'xlsb': 'Excel binary',
+      'ods': 'OpenDocument sheet',
+      'numbers': 'Apple Numbers',
+      'csv': 'CSV',
+      'pptx': 'PowerPoint',
+      'ppt': 'PowerPoint 97',
+      'odp': 'OpenDocument slides',
+      'key': 'Apple Keynote',
+      'ole': 'older Office file',
+      'office_locked': 'Office file with a password',
+      'text': 'text',
+      'html': 'web page',
+      'ipynb': 'notebook',
+      'eml': 'email',
+      'msg': 'Outlook email',
+      'pst': 'Outlook mailbox',
+      'epub': 'e-book',
+      'mobi': 'Kindle book',
+      'picture': 'picture',
+      'heic': 'photo',
+      'image': 'picture',
+      'recording': 'recording',
+      'video': 'video',
+      'zip': 'ZIP',
+      'rar': 'RAR',
+      'sevenzip': '7-Zip',
+      'tar': 'TAR',
+      'gz': 'GZ',
+      'psd': 'Photoshop design',
+      'fig': 'Figma design',
+      'sketch': 'Sketch design',
+      'ai': 'Illustrator design',
+      'dwg': 'AutoCAD drawing',
+      'model': '3D model',
+      'sqlite': 'SQLite database',
+      'access': 'Access database',
+      'parquet': 'Parquet data',
+      'exe': 'Windows program',
+      'elf': 'Linux program',
+      'macho': 'Mac program',
+      'apk': 'Android app',
+      'ipa': 'iPhone app',
+      'font': 'font',
+      'empty': 'empty file',
+      'binary': 'unknown file',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String fileSizeMb(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String fileSizeKb(String size) {
+    return '$size KB';
+  }
+
+  @override
+  String fileSizeBytes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count bytes',
+      one: '1 byte',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountSlides(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count slides',
+      one: '1 slide',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountSheets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sheets',
+      one: '1 sheet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountAttachments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attachments',
+      one: '1 attachment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String get fileReadInFull => 'Read in full';
+
+  @override
+  String get fileReadWithTotals => 'Read in full, totals worked out';
+
+  @override
+  String fileFilmRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sound and $count pictures read',
+      one: 'Sound and 1 picture read',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get libraryUploadReading =>
+      'AURA is reading it now. It joins your library when that\'s done.';
+
+  @override
+  String get fileWordsRead => 'Words read';
+
+  @override
+  String get filePartlyRead => 'Partly read';
+
+  @override
+  String filePagesRead(int read, int total) {
+    return '$read of $total pages read';
+  }
+
+  @override
+  String fileMembersRead(int read, int byName) {
+    return '$read read, $byName by name only';
+  }
+
+  @override
+  String fileMinutesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'First $count minutes listened to',
+      one: 'First minute listened to',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fileNameOnly => 'Name and details only';
+
+  @override
+  String get fileLocked => 'Locked with a password';
+
+  @override
+  String get fileEmpty => 'Empty file';
+
+  @override
+  String get fileDamaged => 'Damaged or not complete';
+
+  @override
+  String get fileProgram => 'AURA never opens programs';
+
+  @override
+  String fileDisguisedProgram(String type) {
+    return 'Not a $type. AURA never opens programs';
+  }
+
+  @override
+  String get fileAllowanceUsed => 'Today\'s listening time is used up';
+
+  @override
+  String get fileReadFailed => 'Couldn\'t finish reading it. Attach it again';
+
+  @override
+  String get fileReading => 'Reading…';
+
+  @override
+  String fileReadingPages(int done, int total) {
+    return 'Read $done of $total pages…';
+  }
+
+  @override
+  String fileListening(int done, int total) {
+    return 'Listened to $done of $total min…';
+  }
+
+  @override
+  String fileTotalsCover(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Totals cover all $count rows',
+      one: 'Totals cover its one row',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileAddedToday(String time) {
+    return 'Today, $time';
+  }
+
+  @override
+  String get fileAdvicePassword => 'Attach a copy without a password.';
+
+  @override
+  String get fileAdviceFigma =>
+      'In Figma, export it as PDF or PNG, then attach that.';
+
+  @override
+  String get fileAdviceWord =>
+      'Save it as a Word file (.docx), then attach that.';
+
+  @override
+  String get fileAdviceExcel =>
+      'Save it as an Excel file (.xlsx), then attach that.';
+
+  @override
+  String get fileAdviceSlides =>
+      'Save it as a PowerPoint file (.pptx), then attach that.';
+
+  @override
+  String get fileAdviceJpeg => 'Send it as JPEG, then attach that.';
+
+  @override
+  String get fileAdviceZip => 'Pack the files as ZIP, then attach that.';
+
+  @override
+  String get fileAdvicePdfOrPng => 'Export it as PDF or PNG, then attach that.';
+
+  @override
+  String get fileAdviceCsv =>
+      'Export the table you need as CSV, then attach that.';
+
+  @override
+  String get fileAdvicePdf => 'Save it as PDF or text, then attach that.';
+
+  @override
+  String chatAddAnyFile(int size) {
+    return 'Any file, up to $size MB. Photos, recordings, videos, ZIPs and old Office files too.';
+  }
+
+  @override
+  String chatAddAnyFileByName(int size) {
+    return 'Any file, up to $size MB. What AURA can\'t read, it keeps by name.';
+  }
+
+  @override
+  String get chatFilesKeptNote =>
+      'AURA keeps what it read, not the file. Files stay until you remove them or delete this chat.';
+
+  @override
+  String get chatFilePartsShort => 'Read in parts';
+
+  @override
+  String chatFileOpen(String name) {
+    return 'See what AURA read from $name';
+  }
+
+  @override
+  String chatTurnFileReading(String name) {
+    return '$name is still being read, so this answer is without it.';
+  }
+
+  @override
+  String get fileReadTitle => 'What AURA read';
+
+  @override
+  String get fileReadNothing =>
+      'AURA knows that this file is here, but it can\'t read what\'s in it.';
+
+  @override
+  String fileReadProgramWarning(String type) {
+    return 'This is a program, not a $type. Don\'t open it unless you trust who sent it.';
+  }
+
+  @override
+  String get fileReadStill =>
+      'AURA is still reading this file. What it reads shows here when it\'s done.';
+
+  @override
+  String get fileReadType => 'Type';
+
+  @override
+  String get fileReadSize => 'Size';
+
+  @override
+  String get fileReadAdded => 'Added';
+
+  @override
+  String get fileReadAdvice => 'To have it read';
+
+  @override
+  String get fileReadInside => 'Files inside';
+
+  @override
+  String get fileReadMore => 'Show more';
+
+  @override
+  String get fileReadSpeechNote =>
+      'AURA can mishear names and numbers, and it can\'t tell who is speaking.';
+
+  @override
+  String get fileReadScanNote => 'Words read from a picture can have mistakes.';
+
+  @override
+  String libraryAddIntroAny(int size) {
+    return 'Any file, up to $size MB. AURA reads your documents when it answers you, in every chat.';
+  }
+
+  @override
+  String get libraryAddFiles => 'Upload files';
+
+  @override
+  String get libraryUploadWaiting => 'Waiting';
+
+  @override
+  String get libraryUploadSent => 'Added';
+
+  @override
+  String get libraryUploadsDone => 'Done';
+
+  @override
+  String attachPartlyByName(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Partly read: $count by name only',
+      one: 'Partly read: 1 by name only',
+    );
+    return '$_temp0';
+  }
 }

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/files/file_details.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
@@ -96,7 +97,10 @@ class _Rig {
         }
         if (request.method == 'GET' && request.url.path == '/api/v3/capabilities') {
           return http.Response(
-            jsonEncode({if (attachmentLimit != null) 'agent_tasks': {'max_attachment_bytes': attachmentLimit}}),
+            jsonEncode({
+              if (attachmentLimit != null)
+                'agent_tasks': {'max_attachment_bytes': attachmentLimit, if (anyType) 'any_type': true},
+            }),
             200,
           );
         }
@@ -113,10 +117,17 @@ class _Rig {
         return http.Response('{"error":"not_found","message":"no route"}', 404);
       });
 
+  bool anyType = false;
+
+  /// What a server that says more about a file answers, by name; and what it says when asked again.
+  Map<String, TaskAttachment> known = {};
+  TaskAttachment? finished;
+
   Future<TaskAttachment> upload(String name, Uint8List bytes) async {
     uploaded.add(name);
     if (failUploads) throw Exception('offline');
     if (uploadError != null) throw uploadError!;
+    if (known[name] case final file?) return file;
     final unreadable = name.endsWith('.png');
     return TaskAttachment(
       id: 'att-$name', name: name, bytes: bytes.length, kind: unreadable ? 'binary' : 'text',
@@ -143,6 +154,7 @@ Widget _app(_Rig rig, {Locale locale = const Locale('en')}) {
       auraApiClientProvider.overrideWith((ref) => _DirectApi(ref, rig.client())),
       projectFilePickerProvider.overrideWithValue(() async => rig.picks),
       taskAttachmentUploaderProvider.overrideWithValue(rig.upload),
+      taskAttachmentReaderProvider.overrideWithValue((id) async => rig.finished!),
       githubRepositoriesProvider.overrideWith((ref) async => rig.repos),
       agentsProvider.overrideWith((ref) async => AgentList(const [], execution: rig.cloud)),
     ],
@@ -205,6 +217,62 @@ void main() {
     expect(rig.uploaded, ['spec.docx', 'mockup.png']);
     expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-spec.docx-status'))).data, 'Read');
     expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-mockup.png-status'))).data, 'Attached, not readable');
+  });
+
+  TaskAttachment known(String name, String status, Map<String, Object?> details, {String state = 'ready'}) =>
+      TaskAttachment(
+        id: 'att-$name', name: name, bytes: 3, kind: 'text', status: status, state: state,
+        details: FileDetails.fromJson(details),
+      );
+
+  testWidgets('a file says what it is and how much was read (ADR-095)', (tester) async {
+    final one = Uint8List.fromList([1]);
+    final rig = _Rig()
+      ..attachmentLimit = 25 * 1024 * 1024
+      ..anyType = true
+      ..picks = [('Suppliers.zip', one), ('Logo.fig', one), ('Old.xls', one)]
+      ..known = {
+        'Suppliers.zip': known('Suppliers.zip', 'partly_read',
+            {'type': 'zip', 'family': 'archive', 'files': 23, 'files_read': 22, 'reason': 'members'}),
+        'Logo.fig': known('Logo.fig', 'unreadable', {'type': 'fig', 'family': 'design', 'reason': 'unsupported'}),
+        'Old.xls': known('Old.xls', 'read', {'type': 'xls', 'family': 'sheet', 'rows': 9}),
+      };
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Any file, up to 25 MB each.'), findsOneWidget);
+    await _tapKey(tester, 'new-project-attach');
+    String status(String name) => tester.widget<Text>(find.byKey(ValueKey('new-project-file-$name-status'))).data!;
+    expect(status('Suppliers.zip'), 'Partly read: 1 by name only');
+    expect(status('Logo.fig'), 'Name and details only');
+    expect(status('Old.xls'), 'Read');
+    expect(find.text('23 files'), findsOneWidget);
+    expect(find.text('Figma design'), findsOneWidget);
+    expect(find.text('Excel 97'), findsOneWidget);
+  });
+
+  testWidgets('a build waits for a file the server is still reading', (tester) async {
+    final rig = _Rig()
+      ..picks = [('Brief.m4a', Uint8List.fromList([1]))]
+      ..known = {
+        'Brief.m4a': known('Brief.m4a', 'unreadable',
+            {'type': 'm4a', 'family': 'audio', 'progress_done': 2, 'progress_total': 9, 'progress_unit': 'minutes'},
+            state: 'reading'),
+      }
+      ..finished = known('Brief.m4a', 'read', {'type': 'm4a', 'family': 'audio', 'seconds': 540});
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build what the recording asks for');
+    await tester.ensureVisible(find.byKey(const ValueKey('new-project-attach')));
+    await tester.tap(find.byKey(const ValueKey('new-project-attach')));
+    await tester.pump();
+    await tester.pump();
+    final status = find.byKey(const ValueKey('new-project-file-Brief.m4a-status'));
+    expect(tester.widget<Text>(status).data, 'Listened to 2 of 9 min…');
+    await tester.pump(TaskFiles.pollEvery);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(status).data, 'Read');
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['attachments'], ['att-Brief.m4a']);
   });
 
   testWidgets('submit sends the spec, the attachments, the delivery and the analyst', (tester) async {

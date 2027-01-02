@@ -112,6 +112,14 @@ class TurnStatusRow extends StatelessWidget {
               acceptance.unverified,
             ),
           ),
+        // A file that was still being read when this was asked: asking again later brings it in.
+        for (final file in meta.chatFiles.where((f) => f.reason == 'reading'))
+          _Note(
+            key: ValueKey('turn-chat-file-reading-${file.name}'),
+            icon: Icons.hourglass_empty,
+            color: palette.textSecondary,
+            text: l10n.chatTurnFileReading(file.name),
+          ),
         // A file that reached the answer is in "About this answer"; one that could not is a warning.
         if (_filesWithNoRoom(meta))
           _Note(
@@ -156,10 +164,14 @@ class TurnStatusRow extends StatelessWidget {
     );
   }
 
-  static bool _filesWithNoRoom(TurnMeta meta) =>
-      meta.chatFiles.isNotEmpty &&
-      !meta.degradedReasons.contains('chat_files_skipped') &&
-      meta.chatFiles.every((f) => f.mode == ChatFileMode.leftOut);
+  /// Every file that has text was left out. One known only by its name, or still being read, was
+  /// never going to take room.
+  static bool _filesWithNoRoom(TurnMeta meta) {
+    final withText = meta.chatFiles.where((f) => f.reason.isEmpty);
+    return withText.isNotEmpty &&
+        !meta.degradedReasons.contains('chat_files_skipped') &&
+        withText.every((f) => f.mode == ChatFileMode.leftOut);
+  }
 
   /// Reasons whose own line above already says what happened.
   static const _explained = {

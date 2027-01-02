@@ -1,3 +1,5 @@
+import 'package:aura_client/core/files/file_details.dart';
+
 class KnowledgeDocument {
   final String id;
   final String title;
@@ -6,6 +8,11 @@ class KnowledgeDocument {
   final bool cagPinned;
   final DateTime? createdAt;
 
+  /// The file it came from and how much of it was read (`read`, `partly_read`, `unreadable`).
+  /// [FileDetails.none] and empty for pasted text and for documents from before this was kept.
+  final FileDetails file;
+  final String readStatus;
+
   const KnowledgeDocument({
     required this.id,
     required this.title,
@@ -13,7 +20,28 @@ class KnowledgeDocument {
     required this.status,
     this.cagPinned = false,
     this.createdAt,
+    this.file = FileDetails.none,
+    this.readStatus = '',
+    this.readState = 'ready',
   });
+
+  /// A file the server is still reading, or could not finish (`reading` in the same answer). It is
+  /// not a document yet, so nothing can be done with it but wait.
+  factory KnowledgeDocument.pending(Map<String, dynamic> json) => KnowledgeDocument(
+        id: json['id']?.toString() ?? '',
+        title: json['name']?.toString() ?? '',
+        version: 1,
+        status: 'active',
+        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+        file: FileDetails.fromJson(json['details']),
+        readState: json['state']?.toString() ?? 'reading',
+      );
+
+  /// `ready` for a document; `reading` or `failed` for a [KnowledgeDocument.pending] one.
+  final String readState;
+
+  bool get isPending => readState != 'ready';
+  bool get isReading => readState == 'reading';
 
   bool get isQuarantined => status.toLowerCase().contains('quarantine');
 
@@ -25,6 +53,8 @@ class KnowledgeDocument {
       status: (json['status'] ?? 'active').toString(),
       cagPinned: json['cag_pinned'] == true,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      file: FileDetails.fromJson(json['file']),
+      readStatus: json['file'] is Map ? (json['file'] as Map)['status']?.toString() ?? '' : '',
     );
   }
 }
@@ -89,6 +119,10 @@ class KnowledgeIngestResult {
   /// did not say (an older server, or one that could not check).
   final bool? searchable;
 
+  /// The file arrived and the server is still reading it (202): it becomes a document when that is
+  /// done, and shows in the list until then.
+  final bool beingRead;
+
   /// Set when [ok] is false.
   final KnowledgeIngestFailure? failure;
 
@@ -104,6 +138,7 @@ class KnowledgeIngestResult {
     this.skippedReason,
     this.documentId,
     this.searchable,
+    this.beingRead = false,
     this.failure,
     this.failureMessage,
     this.limitBytes,
@@ -117,6 +152,7 @@ class KnowledgeIngestResult {
         quarantinedChunks = 0,
         skippedReason = null,
         documentId = null,
+        beingRead = false,
         searchable = null;
 
   /// A retry of this same write should carry the same Idempotency-Key (INT-017): the server

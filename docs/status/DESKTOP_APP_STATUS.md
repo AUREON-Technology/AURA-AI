@@ -3,7 +3,7 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-31** (Changed files and clearer steps in a cloud session; committing your own changes from a chat; faults of the desktop test; file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
+[README.md](README.md). **Last updated 2027-01-02** (any file type in chat, the Library and builds, see MOBILE_APP_STATUS.md; Changed files and clearer steps in a cloud session; committing your own changes from a chat; faults of the desktop test; file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
