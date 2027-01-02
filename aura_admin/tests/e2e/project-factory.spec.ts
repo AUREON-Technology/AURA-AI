@@ -88,6 +88,8 @@ test("Blueprints lists hidden columns and offers the next step for a checked ver
   await expect(review.getByRole("checkbox", { name: "employees: email, salary" })).not.toBeChecked();
   await expect(review.getByRole("button", { name: "Compile a new version" })).toBeDisabled();
   await expect(review.getByRole("button", { name: "Ask for approval" })).toBeVisible();
+  // The gateway refuses to check a version twice once it passed, so that is not offered.
+  await expect(review.getByRole("button", { name: /^Run checks/ })).toHaveCount(0);
   await expect(review.getByText("sensitive_columns")).toBeVisible();
 });
 
@@ -115,4 +117,121 @@ test("the drift inbox shows what changed, the paused tools and the two decisions
   await expect(finding.getByText("employees_by_dept")).toBeVisible();
   await expect(finding.getByRole("button", { name: "Compile a new version" })).toBeVisible();
   await expect(finding.getByRole("button", { name: "Ignore until the next check" })).toBeVisible();
+});
+
+test("a first version goes from the snapshot to live, and its checks are found again after leaving", async ({ page }) => {
+  // One small gateway: the version's state moves as the real one moves it (adaptation/deployment.py).
+  const made = { version: 1, state: "proposed", digest: "sha256:first", twin_version: 1, tools: 261, agents: 3, evaluation: null as unknown };
+  const checked = { passed: true, mode: "enforce", blocking: [] };
+  const active = { project_id: "velvet", version: 1, digest: "sha256:first", activated_at: "", activated_by: "sa", previous_version: null };
+  let exists = false;
+  let live = false;
+  let granted = false;
+  let job: Record<string, unknown> | null = null;
+  const compiled: unknown[] = [];
+  const finish = () => {
+    job = { ...job, state: "succeeded", result: { evaluation: checked } };
+    Object.assign(made, { state: "evaluated", evaluation: checked });
+  };
+  await page.route(api("/adaptation/overview"), (route) =>
+    json(route, {
+      active: live ? active : null,
+      latest_twin: { version: 1, created_at: "2027-01-02T01:47:20Z", counts: {} },
+      drift: { interval_s: 0, open: 0, paused_tools: 0 },
+      jobs: job ? [job] : [],
+    }),
+  );
+  await page.route(api("/blueprints"), (route) => json(route, { blueprints: exists ? [made] : [] }));
+  await page.route(api("/blueprints/active"), (route) => json(route, { active: live ? active : null }));
+  await page.route(api("/twin/versions/1/compile"), (route) => {
+    compiled.push(route.request().postDataJSON());
+    exists = true;
+    return json(route, { summary: made }, 201);
+  });
+  await page.route(api("/blueprints/1"), (route) =>
+    json(route, { summary: made, record: { created_by: "sa", created_at: "2027-01-02T02:00:00Z", dropped: [] }, data_access: [] }),
+  );
+  await page.route(api("/blueprints/1/evaluation"), (route) =>
+    made.evaluation ? json(route, { summary: { ...checked, suites: {} } }) : json(route, { error: "not_found", message: "none" }, 404),
+  );
+  await page.route(api("/approvals"), (route) =>
+    json(route, { approvals: granted ? [{ id: "apr-1", kind: "blueprint_deployment", summary: "", status: "approved", artefact_digest: made.digest }] : [] }),
+  );
+  await page.route(api("/adaptation/jobs"), (route) => {
+    job = { id: "job-9", kind: "evaluate", state: "running", requested_by: "sa", created_at: "", updated_at: "", finished_at: null,
+      params: { version: 1 }, progress: { step: "evaluate", done: 96, total: 261 }, result: null, error: null, cancel_requested: false };
+    return json(route, { job }, 202);
+  });
+  await page.route(api("/adaptation/jobs/job-9"), (route) => json(route, { job }));
+  await page.route(api("/blueprints/1/request-approval"), (route) => json(route, { approval: { id: "apr-1" } }, 201));
+  await page.route(api("/blueprints/1/approve"), (route) => {
+    made.state = "approved";
+    return json(route, { summary: made });
+  });
+  await page.route(api("/blueprints/1/deploy"), (route) => {
+    made.state = "active";
+    live = true;
+    return json(route, { active });
+  });
+
+  await signIn(page);
+  await page.goto("/adaptation");
+  await expect(page.getByTestId("first-tools-next")).toContainText("Snapshot 1 is saved.");
+  await page.getByRole("link", { name: "Build the first tools" }).click();
+
+  const steps = page.getByTestId("first-tools");
+  const now = steps.locator('[aria-current="step"]');
+  await expect(steps).toContainText("Snapshot 1, 2027-01-02");
+  await expect(now).toContainText("Build the tools");
+  await now.getByRole("button", { name: "Build the tools" }).click();
+  await expect(page.getByTestId("factory-notice")).toContainText("Version 1 is built, with 261 tools.");
+  expect(compiled).toEqual([{}]); // no personal column is allowed from here
+
+  await expect(now).toContainText("Check them");
+  await now.getByRole("button", { name: "Run the checks" }).click();
+  await expect(now.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "37");
+  await page.goto("/adaptation/drift");
+  await expect(page.getByTestId("drift-empty")).toHaveText("There is no live blueprint to compare with yet.");
+  await page.goto("/adaptation/blueprints");
+  await expect(now.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "37");
+
+  finish();
+  await expect(now).toContainText("Approve them");
+  const review = page.getByTestId("blueprint-review");
+  await review.getByRole("button", { name: "Ask for approval" }).click();
+  await expect(review.getByText("An approval request is open.")).toBeVisible();
+  granted = true;
+  await page.reload();
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByLabel("Type approve").fill("approve");
+  await page.getByRole("button", { name: "Confirm" }).click();
+
+  await expect(now).toContainText("Go live");
+  await review.getByRole("button", { name: "Deploy" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Make version 1 live? The people who may use VELVET get its tools from then on.");
+  await page.getByLabel("Type deploy").fill("deploy");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("factory-notice")).toContainText("Version 1 is live.");
+  await expect(steps).toHaveCount(0);
+});
+
+test("checks that stopped before the end say so and can be run again", async ({ page }) => {
+  const summary = { version: 1, state: "proposed", digest: "d", twin_version: 1, tools: 5, agents: 1, evaluation: null };
+  await page.route(api("/adaptation/overview"), (route) =>
+    json(route, {
+      active: null,
+      latest_twin: { version: 1, created_at: "2027-01-02T01:47:20Z", counts: {} },
+      drift: { interval_s: 0, open: 0, paused_tools: 0 },
+      jobs: [{ id: "job-3", kind: "evaluate", state: "interrupted", requested_by: "sa", created_at: "", updated_at: "", finished_at: "", params: { version: 1 }, progress: {}, result: null, error: null, cancel_requested: false }],
+    }),
+  );
+  await page.route(api("/blueprints"), (route) => json(route, { blueprints: [summary] }));
+  await page.route(api("/blueprints/1"), (route) =>
+    json(route, { summary, record: { created_by: "sa", created_at: "2027-01-02T02:00:00Z", dropped: [] }, data_access: [] }),
+  );
+  await signIn(page);
+  await page.goto("/adaptation/blueprints");
+  const now = page.getByTestId("first-tools").locator('[aria-current="step"]');
+  await expect(now).toContainText("The last checks stopped before the end");
+  await expect(now.getByRole("button", { name: "Run the checks" })).toBeEnabled();
 });

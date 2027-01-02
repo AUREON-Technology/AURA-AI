@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
-import { useCompany } from "@/components/company-context";
+import { useCompany, useCompanyName } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { needsBuild } from "@/components/first-tools";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import {
   startJob,
   useJob,
   type AdaptationJob,
+  type BlueprintSummary,
   type Connector,
   type ConnectorHealth,
   type Overview,
@@ -44,6 +46,7 @@ function hours(seconds: number): string {
 function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
   const { t, errorText } = useI18n();
   const base = companyBase(useCompany());
+  const name = useCompanyName();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ id: "", kind: "postgres", display_name: "", endpoint: "", user: "", secret: "" });
   const [error, setError] = useState<unknown>(null);
@@ -82,7 +85,7 @@ function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogTitle>{t("factory.sources.addTitle")}</DialogTitle>
+          <DialogTitle>{t("factory.sources.addTitle", { name })}</DialogTitle>
           <DialogDescription>{t("factory.sources.addBody")}</DialogDescription>
           <form className="flex flex-col gap-3" onSubmit={submit}>
             <Field>
@@ -133,8 +136,10 @@ function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
 export default function ProjectFactorySources() {
   const { t, errorText } = useI18n();
   const company = useCompany();
+  const name = useCompanyName();
   const base = companyBase(company);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [newest, setNewest] = useState<BlueprintSummary | null>(null);
   const [connectors, setConnectors] = useState<Connector[]>([]);
   const [health, setHealth] = useState<Record<string, ConnectorHealth>>({});
   const [granted, setGranted] = useState<Approval[]>([]);
@@ -149,9 +154,11 @@ export default function ProjectFactorySources() {
       api<{ approvals: Approval[] }>(`${base}/approvals?status=approved&kind=connector_registration`).catch(() => ({
         approvals: [] as Approval[],
       })),
+      api<{ blueprints: BlueprintSummary[] }>(`${base}/blueprints?limit=1`).catch(() => ({ blueprints: [] })),
     ])
-      .then(([o, c, a]) => {
+      .then(([o, c, a, b]) => {
         setOverview(o);
+        setNewest(b.blueprints[0] ?? null);
         setConnectors(c.connectors);
         setGranted(a.approvals ?? []);
         setError(null);
@@ -194,7 +201,7 @@ export default function ProjectFactorySources() {
   return (
     <>
       <PageHeader
-        title={t("factory.sources.title")}
+        title={t("factory.sources.title", { name })}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -221,6 +228,18 @@ export default function ProjectFactorySources() {
         <p role="status" className="mb-4 text-[13.5px] text-ok" data-testid="factory-notice">
           {notice}
         </p>
+      ) : null}
+
+      {/* Nothing is live yet: the snapshot is only the first step, so say where the next one is. */}
+      {overview && !overview.active && overview.latest_twin && !running ? (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3" data-testid="first-tools-next">
+          <span className="text-[14px] font-medium">
+            {t("factory.first.saved", { version: overview.latest_twin.version })}
+          </span>
+          <Link href="/adaptation/blueprints" className={buttonVariants({ size: "sm", variant: "primary" })}>
+            {t(needsBuild(overview, newest) ? "factory.first.next" : "factory.first.continue")}
+          </Link>
+        </Card>
       ) : null}
 
       <MetricGrid>

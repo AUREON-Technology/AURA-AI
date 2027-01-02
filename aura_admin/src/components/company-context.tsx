@@ -44,6 +44,12 @@ export function useCompany(): string {
   return useContext(CompanyContext).company ?? "";
 }
 
+/** The chosen system's name, for the headings of the pages that work on it. */
+export function useCompanyName(): string {
+  const { companies, company } = useContext(CompanyContext);
+  return companies?.find((c) => c.slug === company)?.name ?? company ?? "";
+}
+
 function remembered(): string | null {
   try {
     return window.localStorage.getItem(COMPANY_STORAGE_KEY);

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
-import { useCompany } from "@/components/company-context";
+import { useCompany, useCompanyName } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FirstTools } from "@/components/first-tools";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   type BlueprintDetail,
   type BlueprintSummary,
   type EvaluationSummary,
+  type Overview,
 } from "@/lib/adaptation";
 import { api } from "@/lib/api";
 import type { MessageKey } from "@/lib/i18n";
@@ -46,17 +48,21 @@ function Review({
   version,
   active,
   onChanged,
+  onLive,
   track,
   busyJob,
 }: {
   version: number;
   active: ActivePointer | null;
   onChanged: (next?: number) => void;
+  /** This version was just made live. */
+  onLive: () => void;
   track: (job: AdaptationJob) => void;
   busyJob: boolean;
 }) {
   const { t, errorText } = useI18n();
   const company = useCompany();
+  const name = useCompanyName();
   const base = companyBase(company);
   const [detail, setDetail] = useState<BlueprintDetail | null>(null);
   const [evaluation, setEvaluation] = useState<EvaluationSummary | null>(null);
@@ -113,14 +119,16 @@ function Review({
     onChanged(made.summary.version);
   }
 
-  async function post(path: string, body?: unknown) {
+  async function post(path: string, body?: unknown): Promise<boolean> {
     setError(null);
     try {
       await api(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
       onChanged(version);
       load();
+      return true;
     } catch (err) {
       setError(err);
+      return false;
     }
   }
 
@@ -150,7 +158,8 @@ function Review({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {summary.state === "proposed" || summary.state === "evaluated" ? (
+          {/* The gateway checks a version only while it is "proposed"; once it passed, asking again is a 409. */}
+          {summary.state === "proposed" ? (
             <Button disabled={busyJob} onClick={evaluate}>
               {summary.evaluation ? t("factory.bp.runAgain") : t("factory.bp.runChecks")}
             </Button>
@@ -159,7 +168,9 @@ function Review({
             <Button
               variant="primary"
               onClick={() =>
-                post(`${base}/blueprints/${version}/request-approval`).then(() => setNotice(t("factory.bp.approvalAsked")))
+                post(`${base}/blueprints/${version}/request-approval`).then((ok) => {
+                  if (ok) setNotice(t("factory.bp.approvalAsked"));
+                })
               }
             >
               {t("factory.bp.requestApproval")}
@@ -169,16 +180,20 @@ function Review({
             <ConfirmDialog
               title={t("factory.bp.approveTitle", { version })}
               confirmText={t("factory.bp.approveWord")}
-              onConfirm={() => post(`${base}/blueprints/${version}/approve`, { approval_id: granted.id })}
+              onConfirm={async () => {
+                await post(`${base}/blueprints/${version}/approve`, { approval_id: granted.id });
+              }}
             >
               {t("factory.bp.approve")}
             </ConfirmDialog>
           ) : null}
           {summary.state === "approved" ? (
             <ConfirmDialog
-              title={t("factory.bp.deployTitle", { version })}
+              title={t(active ? "factory.bp.deployTitle" : "factory.bp.deployFirstTitle", { version, name })}
               confirmText={t("factory.bp.deployWord")}
-              onConfirm={() => post(`${base}/blueprints/${version}/deploy`)}
+              onConfirm={async () => {
+                if (await post(`${base}/blueprints/${version}/deploy`)) onLive();
+              }}
             >
               {t("factory.bp.deploy")}
             </ConfirmDialog>
@@ -188,9 +203,9 @@ function Review({
               danger
               title={t("factory.bp.rollbackTitle", { version, live: active.version })}
               confirmText={t("factory.bp.rollbackWord")}
-              onConfirm={() =>
-                post(`${base}/blueprints/rollback`, { version, expected_active_version: active.version })
-              }
+              onConfirm={async () => {
+                await post(`${base}/blueprints/rollback`, { version, expected_active_version: active.version });
+              }}
             >
               {t("factory.bp.rollback")}
             </ConfirmDialog>
@@ -334,7 +349,9 @@ function Review({
 export default function ProjectFactoryBlueprints() {
   const { t, errorText } = useI18n();
   const company = useCompany();
+  const name = useCompanyName();
   const base = companyBase(company);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [rows, setRows] = useState<BlueprintSummary[]>([]);
   const [active, setActive] = useState<ActivePointer | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -347,8 +364,11 @@ export default function ProjectFactoryBlueprints() {
     Promise.all([
       api<{ blueprints: BlueprintSummary[] }>(`${base}/blueprints`),
       api<{ active: ActivePointer | null }>(`${base}/blueprints/active`).catch(() => ({ active: null })),
+      // Without it the page still lists its versions; only the first-tools steps stay away.
+      api<Overview>(`${base}/adaptation/overview`).catch(() => null),
     ])
-      .then(([b, a]) => {
+      .then(([b, a, o]) => {
+        setOverview(o);
         setRows(b.blueprints);
         setActive(a.active);
         setSelected((current) => pick ?? current ?? b.blueprints[0]?.version ?? null);
@@ -381,18 +401,37 @@ export default function ProjectFactoryBlueprints() {
     load();
   }, [load]);
 
+  // The checks take about half an hour, so they are found again after someone left the page.
+  useEffect(() => {
+    const going = overview?.jobs.find((j) => j.kind === "evaluate" && ACTIVE_JOB.has(j.state));
+    if (going && (!job || job.id !== going.id)) track(going);
+  }, [overview, job, track]);
+
   const running = job && ACTIVE_JOB.has(job.state) ? job : null;
+  const first = overview !== null && overview.active === null;
 
   return (
     <>
-      <PageHeader title={t("factory.bp.title")}>{t("factory.bp.sub")}</PageHeader>
+      <PageHeader title={t("factory.bp.title", { name })}>{t("factory.bp.sub")}</PageHeader>
       {error ? <Alert>{errorText(error)}</Alert> : null}
       {notice ? (
         <p role="status" className="mb-4 text-[13.5px] text-ok" data-testid="factory-notice">
           {notice}
         </p>
       ) : null}
-      {running ? (
+      {first && loaded ? (
+        <FirstTools
+          overview={overview}
+          newest={rows[0] ?? null}
+          job={job}
+          track={track}
+          onBuilt={(made) => {
+            setNotice(t("factory.first.built", { version: made.version, tools: made.tools }));
+            load(made.version);
+          }}
+        />
+      ) : null}
+      {running && !first ? (
         <Card className="mb-4">
           <JobRow job={running} onCancelled={() => track({ ...running, cancel_requested: true })} />
         </Card>
@@ -440,6 +479,7 @@ export default function ProjectFactoryBlueprints() {
             busyJob={Boolean(running)}
             track={track}
             onChanged={(next) => load(next)}
+            onLive={() => setNotice(t("factory.bp.wentLive", { version: selected, name }))}
           />
         ) : null}
       </div>

@@ -61,6 +61,13 @@ export default function CompanyPage() {
     void load();
   }, [load]);
 
+  // The Sources, Blueprints and Drift tabs follow the company that was opened last, whichever way
+  // someone goes to them: the tab, the menu or "Open sources".
+  const opened = detail?.team.system?.slug;
+  useEffect(() => {
+    if (opened) choose(opened);
+  }, [opened, choose]);
+
   function changed(text: string) {
     setNotice(text);
     void reloadSystems();
