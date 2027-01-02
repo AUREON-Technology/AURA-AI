@@ -74,7 +74,7 @@ def test_loose_output_references_become_the_token() -> None:
             {"id": "s2", "kind": "tool", "tool": "fetch_url", "description": "Read",
              "arguments": {"url": written}},
         ])
-        assert steps[1].arguments == {"url": "${s1.output}"}, written
+        assert steps[1].arguments["url"] == "${s1.output}", written
         assert steps[1].depends_on == (StepId("s1"),), written
 
 

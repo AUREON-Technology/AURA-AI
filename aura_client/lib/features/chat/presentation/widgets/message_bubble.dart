@@ -47,6 +47,7 @@ import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
 import 'files_changed_card.dart';
 import 'step_messages.dart';
+import 'web_look_views.dart';
 import 'streaming_message_skeleton.dart';
 import '../../data/tool_catalog_repository.dart';
 import 'tool_call_chip.dart';
@@ -394,6 +395,9 @@ class MessageBubble extends ConsumerWidget {
     final stepMessages = !isUser && !engineerLayout && turnMeta.steps.isNotEmpty;
     // The tool chips say the same as the tool steps, so they go once the steps carry the tools.
     final toolsAsSteps = stepMessages && turnMeta.steps.any((s) => s.tool != null);
+    // No page opened: the card above the answer says it, so the same line is not read twice.
+    final notOpened = !isUser && !engineerLayout && WebNotOpenedCard.showsFor(turnMeta.web);
+    final shownContent = notOpened ? turnMeta.web!.withoutNotice(message.content) : message.content;
     // ADR-079: an automatic turn is labelled with the agent the server picked to answer, once the
     // reply says so; until then (and for a turn that named its persona) with the one asked.
     final route = turnMeta.route;
@@ -520,7 +524,12 @@ class MessageBubble extends ConsumerWidget {
                         outputScope: message.id,
                         elapsedMs: turnMeta.elapsedMs,
                         usedDocuments: splitSources(sources).shown.any((s) => !s.isChatFile),
+                        web: turnMeta.web,
                       ),
+                      const SizedBox(height: AuraSpacing.sm),
+                    ],
+                    if (notOpened) ...[
+                      WebNotOpenedCard(look: turnMeta.web!),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
                     if (showSkeleton && turnMeta.smallBackup)
@@ -556,9 +565,9 @@ class MessageBubble extends ConsumerWidget {
                       // The message reads in its own direction (first strong letter outside
                       // code); its fenced code blocks stay left-to-right (text_direction.dart).
                       Directionality(
-                        textDirection: directionOfText(message.content) ?? Directionality.of(context),
+                        textDirection: directionOfText(shownContent) ?? Directionality.of(context),
                         child: AnswerMarkdown(
-                          data: linkSourceMarkers(_answerText(context, message.content, sources), sources),
+                          data: linkSourceMarkers(_answerText(context, shownContent, sources), sources),
                           onSource: (n) {
                             final source = sources.where((s) => s.n == n).firstOrNull;
                             if (source != null) showAnswerSource(context, source, turnMeta.chatFiles);
@@ -616,7 +625,7 @@ class MessageBubble extends ConsumerWidget {
                               : null,
                         ),
                     if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
-                      IncompletePlanNotice(plan: turnMeta.plan),
+                      IncompletePlanNotice(plan: turnMeta.planToExplain),
                     // The person approved this turn's calls and the work carried on in the next reply.
                     if (!isStreaming && turnMeta.continuedBelow) ...[
                       const SizedBox(height: AuraSpacing.sm),
@@ -648,6 +657,7 @@ class MessageBubble extends ConsumerWidget {
                       const SizedBox(height: AuraSpacing.sm),
                       AnswerSourcesView(sources: sources, chatFiles: turnMeta.chatFiles),
                     ],
+                    if (!isStreaming && WebShutLine.showsFor(turnMeta.web)) WebShutLine(look: turnMeta.web!),
                     if (!isStreaming)
                       TurnStatusRow(
                         meta: turnMeta,

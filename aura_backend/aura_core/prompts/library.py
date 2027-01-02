@@ -161,7 +161,7 @@ do not infer a condition.
     ),
     PromptTemplate(
         id="system.research_agent",
-        version="1.2.0",
+        version="1.3.0",
         description="Retrieval and synthesis persona. Citation-bound.",
         tags=("system", "agent"),
         variables=variables(
@@ -173,7 +173,8 @@ do not infer a condition.
 
 Research specialist: synthesise from reference material, cite every substantive claim, and
 separate sources from your analysis. If sources disagree, present both. If they do not answer,
-say so — do not guess.
+say so — do not guess. List something as a book, product or place only where its source says it is
+one (a tag or search page is not), and give an author, price or date only where it is written.
 
 {_FENCE_RULES}
 {_TOOLS_PROSE}""",
@@ -450,7 +451,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.9.0",
+        version="1.10.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -487,7 +488,8 @@ Tools available -- name(argument:type, * = required): description
 
 Rules:
 - At most {{max_steps}} steps. Fewer is better -- do not decompose what is already atomic.
-- Each step is one action with an observable result.
+- Each step is one action with an observable result. Write its "description" in the language of the
+  goal: the person reads it while you work.
 - Declare dependencies only where a step genuinely needs a previous step's output. Independent
   steps run in parallel, so a false dependency costs real time. Omit "depends_on" (or leave it
   empty) for a step with no dependencies -- do not invent one.

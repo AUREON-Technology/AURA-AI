@@ -6,9 +6,11 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/turn_meta.dart';
+import '../../data/web_look.dart';
 import 'ansi_output.dart';
 import 'sandbox_diff_view.dart';
 import 'step_log_panel.dart';
+import 'web_look_views.dart';
 
 /// A reply's steps, above the answer: what is being done now and what is done. All steps sit in
 /// one card, one line each, joined by a thin line down their icons; the running step counts its
@@ -25,6 +27,10 @@ import 'step_log_panel.dart';
 /// used them. Its time is the whole wait, not the sum of the steps (2026-12-24). While the plan
 /// waits for the person's OK, the line says how many steps were planned ("Planned 5 steps · waiting
 /// for your OK") rather than how few ran before it stopped.
+///
+/// A reply that only looked at the web says what came of it ("Searched the web and read 2 pages ·
+/// 11 s"), and its opened steps name each page. A page that did not open is no trouble card: the line
+/// under the sources, or the one notice above the answer, says it ([web], 2027-01-02).
 class StepMessages extends StatefulWidget {
   const StepMessages({
     super.key,
@@ -36,6 +42,7 @@ class StepMessages extends StatefulWidget {
     this.outputScope,
     this.elapsedMs,
     this.usedDocuments = false,
+    this.web,
   });
 
   final List<TurnStep> steps;
@@ -46,6 +53,9 @@ class StepMessages extends StatefulWidget {
 
   /// Whether the answer shows a source it used.
   final bool usedDocuments;
+
+  /// What the turn searched and opened on the web; null when it did not, or for an older reply.
+  final WebLook? web;
 
   /// The reply these steps belong to (its message id), where a running command's output is read
   /// from while it runs (`LiveCommandOutputs`). Null: no live output is shown.
@@ -89,6 +99,15 @@ class StepMessages extends StatefulWidget {
     return work.isNotEmpty && work.every((s) => s.tool == null && s.kind == 'retrieve');
   }
 
+  static const _webTools = {'web_search', 'fetch_url', 'research_topic'};
+
+  /// Whether all the work was looking: at the web, and perhaps in the person's documents.
+  static bool onlyLookedAtWeb(List<TurnStep> steps) {
+    final work = steps.where(_isWork);
+    return work.any((s) => _webTools.contains(s.tool)) &&
+        work.every((s) => s.tool == null ? s.kind == 'retrieve' : _webTools.contains(s.tool));
+  }
+
   @override
   State<StepMessages> createState() => _StepMessagesState();
 }
@@ -96,8 +115,10 @@ class StepMessages extends StatefulWidget {
 class _StepMessagesState extends State<StepMessages> {
   bool _expanded = false;
 
-  static bool _isTrouble(TurnStep s) =>
-      !StepMessages.isHeld(s) && (s.status == 'failed' || s.status == 'blocked' || s.status == 'degraded');
+  bool _isTrouble(TurnStep s) =>
+      !StepMessages.isHeld(s) &&
+      !(widget.web != null && s.tool == 'fetch_url') &&
+      (s.status == 'failed' || s.status == 'blocked' || s.status == 'degraded');
 
   @override
   Widget build(BuildContext context) {
@@ -111,8 +132,11 @@ class _StepMessagesState extends State<StepMessages> {
     final waited = stepSeconds(widget.elapsedMs ?? steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0)));
     final work = StepMessages.workCount(steps);
     final onlySearched = StepMessages.onlySearched(steps);
+    final web = widget.web;
     final foldText = widget.awaitingApproval && widget.plannedSteps > 0
         ? l10n.chatStepsPlannedWaiting(widget.plannedSteps)
+        : web != null && StepMessages.onlyLookedAtWeb(steps)
+            ? _webLine(l10n, web, waited)
         : work == 0 || (onlySearched && !widget.usedDocuments)
             ? null
             : onlySearched
@@ -186,6 +210,7 @@ class _StepMessagesState extends State<StepMessages> {
             live: widget.live,
             approved: widget.approved,
             outputScope: widget.outputScope,
+            pages: widget.live ? const [] : web?.pages ?? const [],
           ),
         if (!widget.live && _expanded)
           TextButton.icon(
@@ -196,6 +221,14 @@ class _StepMessagesState extends State<StepMessages> {
           ),
       ],
     );
+  }
+
+  static String _webLine(AppLocalizations l10n, WebLook web, String waited) {
+    if (web.searches == 0) {
+      return web.opened > 0 ? l10n.chatWebReadPages(web.opened, waited) : l10n.chatWebNoPage(waited);
+    }
+    if (web.opened > 0) return l10n.chatWebSearchedAndRead(web.opened, waited);
+    return web.pages.isEmpty ? l10n.chatWebSearched(waited) : l10n.chatWebSearchedNoPage(waited);
   }
 }
 
@@ -209,9 +242,13 @@ class _StepCard extends StatelessWidget {
     this.trouble = false,
     this.approved = false,
     this.outputScope,
+    this.pages = const [],
   });
 
   final List<TurnStep> steps;
+
+  /// The web pages the turn tried, shown in place of its page reading steps.
+  final List<WebPageRead> pages;
   final bool live;
   final Widget? header;
   final bool trouble;
@@ -221,6 +258,10 @@ class _StepCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
+    final steps = pages.isEmpty ? this.steps : this.steps.where((s) => s.tool != 'fetch_url').toList();
+    // After the last step that looked at the web; first, when the person gave the addresses.
+    final pagesAfter = steps.lastIndexWhere((s) => StepMessages._webTools.contains(s.tool));
+    final pageRows = [for (final page in pages) WebPageRow(page: page)];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
@@ -234,7 +275,8 @@ class _StepCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (header != null) ...[header!, const SizedBox(height: AuraSpacing.xs)],
-          for (var i = 0; i < steps.length; i++)
+          if (pagesAfter < 0) ...pageRows,
+          for (var i = 0; i < steps.length; i++) ...[
             StepMessage(
               key: Key('step-message-${steps[i].stepId ?? i}'),
               step: steps[i],
@@ -244,6 +286,8 @@ class _StepCard extends StatelessWidget {
               approved: approved,
               outputScope: outputScope,
             ),
+            if (i == pagesAfter) ...pageRows,
+          ],
         ],
       ),
     );
@@ -293,6 +337,10 @@ class StepMessage extends StatelessWidget {
   bool get _running => step.status == 'running';
   bool get _done => step.status == 'succeeded' || step.status == 'done';
   bool get _failed => step.status == 'failed';
+
+  /// A page that would not open while AURA is still working: it goes on to another one, so this is not
+  /// shown as an error.
+  bool get _passing => live && _failed && step.tool == 'fetch_url';
 
   /// The title: what the step does, in the tense of where it stands.
   String title(BuildContext context) {
@@ -374,7 +422,7 @@ class StepMessage extends StatelessWidget {
             Expanded(
               child: Text(
                 title(context),
-                style: TextStyle(fontSize: 13, color: _failed ? palette.danger : palette.textPrimary),
+                style: TextStyle(fontSize: 13, color: _failed && !_passing ? palette.danger : palette.textPrimary),
               ),
             ),
             if (_done && step.elapsedMs != null)
@@ -440,7 +488,14 @@ class StepMessage extends StatelessWidget {
               step.status == 'blocked'
                   ? l10n.chatStepBlocked(stepDetailText(l10n, detail))
                   : stepDetailText(l10n, detail),
-              style: TextStyle(fontSize: 12, color: step.status == 'failed' ? palette.danger : palette.warning),
+              style: TextStyle(
+                fontSize: 12,
+                color: _passing
+                    ? palette.textSecondary
+                    : step.status == 'failed'
+                        ? palette.danger
+                        : palette.warning,
+              ),
             ),
           ),
         // The first lines the step changed, so the change can be read without opening it.
@@ -536,6 +591,7 @@ class StepMessage extends StatelessWidget {
       'running' when live => CircularProgressIndicator(strokeWidth: 2, color: palette.brand),
       'succeeded' || 'done' => Icon(Icons.check_circle, size: 16, color: palette.success),
       'degraded' => Icon(Icons.warning_amber_rounded, size: 16, color: palette.warning),
+      'failed' when _passing => Icon(Icons.remove_circle_outline, size: 16, color: palette.textSecondary),
       'failed' => Icon(Icons.error, size: 16, color: palette.danger),
       'blocked' => Icon(Icons.block, size: 16, color: palette.warning),
       'skipped' => Icon(Icons.arrow_forward, size: 16, color: palette.textSecondary),

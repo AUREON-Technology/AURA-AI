@@ -19665,6 +19665,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{Partly read: 1 by name only} other{Partly read: {count} by name only}}'**
   String attachPartlyByName(int count);
+
+  /// Chat reply: the folded steps line when the only work was the web and pages were read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Searched the web and read 1 page · {seconds} s} other{Searched the web and read {count} pages · {seconds} s}}'**
+  String chatWebSearchedAndRead(int count, String seconds);
+
+  /// Chat reply: the folded steps line when a web search ran and no page opened
+  ///
+  /// In en, this message translates to:
+  /// **'Searched the web · no page opened · {seconds} s'**
+  String chatWebSearchedNoPage(String seconds);
+
+  /// Chat reply: the folded steps line when a web search ran and no page was tried
+  ///
+  /// In en, this message translates to:
+  /// **'Searched the web · {seconds} s'**
+  String chatWebSearched(String seconds);
+
+  /// Chat reply: the folded steps line when the person gave the address of a page and it was read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read 1 page · {seconds} s} other{Read {count} pages · {seconds} s}}'**
+  String chatWebReadPages(int count, String seconds);
+
+  /// Chat reply: the folded steps line when the person gave an address and it did not open
+  ///
+  /// In en, this message translates to:
+  /// **'No page opened · {seconds} s'**
+  String chatWebNoPage(String seconds);
+
+  /// Chat reply: title of the notice when a search ran and no page opened
+  ///
+  /// In en, this message translates to:
+  /// **'AURA couldn\'t open any of these pages'**
+  String get chatWebNoneOpenedTitle;
+
+  /// Chat reply: body of the notice when a search ran and no page opened
+  ///
+  /// In en, this message translates to:
+  /// **'This answer uses search results only, so check the pages yourself.'**
+  String get chatWebNoneOpenedBody;
+
+  /// Chat reply: title of the notice when the address the person gave did not open
+  ///
+  /// In en, this message translates to:
+  /// **'AURA couldn\'t open the page'**
+  String get chatWebPageNotOpenedTitle;
+
+  /// Chat reply: body of the notice when the address the person gave did not open
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this answer comes from it.'**
+  String get chatWebPageNotOpenedBody;
+
+  /// A web page AURA opened: in a source card after the site, and in the list of pages
+  ///
+  /// In en, this message translates to:
+  /// **'opened'**
+  String get chatWebPageOpened;
+
+  /// The list of pages: a page that opened and how long it took
+  ///
+  /// In en, this message translates to:
+  /// **'opened · {seconds} s'**
+  String chatWebPageOpenedIn(String seconds);
+
+  /// Source card: a web page AURA only saw in the search results
+  ///
+  /// In en, this message translates to:
+  /// **'seen in search only'**
+  String get chatWebPageSeenOnly;
+
+  /// The list of pages: the site refused
+  ///
+  /// In en, this message translates to:
+  /// **'didn\'t allow it'**
+  String get chatWebPageRefused;
+
+  /// The list of pages: the page is not there any more
+  ///
+  /// In en, this message translates to:
+  /// **'page not found'**
+  String get chatWebPageMissing;
+
+  /// The list of pages: the site did not answer in time
+  ///
+  /// In en, this message translates to:
+  /// **'took too long'**
+  String get chatWebPageTimeout;
+
+  /// The list of pages: any other reason
+  ///
+  /// In en, this message translates to:
+  /// **'couldn\'t be opened'**
+  String get chatWebPageFailed;
+
+  /// Chat reply: quiet line under the sources; tap to see the pages
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 site didn\'t let AURA open its page} other{{count} sites didn\'t let AURA open their pages}}'**
+  String chatWebSitesRefused(int count);
+
+  /// Chat reply: quiet line under the sources when pages failed for different reasons; tap to see them
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page couldn\'t be opened} other{{count} pages couldn\'t be opened}}'**
+  String chatWebPagesNotOpened(int count);
+
+  /// Title of the sheet that lists the pages a reply tried to open
+  ///
+  /// In en, this message translates to:
+  /// **'Pages AURA tried'**
+  String get chatWebPagesTitle;
 }
 
 class _AppLocalizationsDelegate
