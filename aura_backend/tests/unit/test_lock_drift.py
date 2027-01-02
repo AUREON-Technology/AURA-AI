@@ -90,3 +90,11 @@ class TestTheRealLocks:
         pins = lock_drift.locked_pins(BACKEND)
         monkeypatch.setattr(lock_drift, "installed_versions", lambda names: {n: pins[n] for n in names})
         assert lock_drift.report(BACKEND) == []
+
+
+def test_the_file_reader_reads_with_the_gateways_own_versions(lock_drift) -> None:
+    """Both run aura_core/tasks/intake.py (ADR-096): another pypdf there would read a PDF differently."""
+    ours = lock_drift.pinned_versions((BACKEND / "requirements.lock").read_text(encoding="utf-8"))
+    readers = lock_drift.pinned_versions((BACKEND / "requirements-reader.lock").read_text(encoding="utf-8"))
+    assert {"pypdf", "pillow", "starlette", "faster-whisper"} <= readers.keys()
+    assert {name: (v, ours[name]) for name, v in readers.items() if name in ours and ours[name] != v} == {}
