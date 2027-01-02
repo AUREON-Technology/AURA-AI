@@ -435,6 +435,37 @@ async def lookup_user(email: str, user_info: dict = Depends(require_role("SuperA
     }
 
 
+class NewTeam(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    owner_email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/teams", status_code=201)
+async def create_team_for(
+    payload: NewTeam, request: Request, user_info: dict = Depends(require_role("SuperAdmin")),
+):
+    """Make a team for a customer, owned by the person with ``owner_email`` (the console's "New company",
+    ADR-094). They see it in their app at once and manage its people there. 404 for someone who has never
+    signed in: nothing is created for an address nobody has used. Starts on the default plan."""
+    from infrastructure.db.base import get_session_factory, is_configured
+    from infrastructure.db.models import User
+
+    wanted = payload.owner_email.strip()
+    if not is_configured():
+        raise _unavailable()
+    container = getattr(request.app.state, "aura", None)
+    if container is None:
+        raise _unavailable()
+    async with get_session_factory()() as db:
+        owner = (await db.execute(select(User).where(func.lower(User.email) == wanted.lower()))).scalars().first()
+    if owner is None:
+        raise HTTPException(status_code=404, detail="no user with that email -- they must sign in once first")
+    team = await container.tenancy.create_team(owner.auth_subject, payload.name, owner_email=owner.email)
+    await _audit(request, user_info, "admin.team.create", f"workspace:{team.id}", "ok",
+                 detail={"owner": owner.auth_subject})
+    return {"workspace_id": team.id, "name": team.name, "owner_email": owner.email}
+
+
 @router.post("/operators/{email}/revoke-sessions")
 async def revoke_sessions(
     email: str, request: Request, user_info: dict = Depends(require_role("SuperAdmin")),

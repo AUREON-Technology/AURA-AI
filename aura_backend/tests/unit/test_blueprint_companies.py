@@ -201,8 +201,9 @@ class TestCompanyRegistry:
         await registry.create("velvet", "Velvet", by="sa@example.com")
         await registry.add_member("velvet", "ann@velvet.example", by="sa@example.com")
         ok = await registry.access("velvet", email="Ann@Velvet.Example", email_verified=True, super_admin=False)
-        assert ok.id == "velvet"
-        assert (await registry.access("velvet", email="", email_verified=False, super_admin=True)).id == "velvet"
+        assert ok.company.id == "velvet" and ok.workspace is None
+        root = await registry.access("velvet", email="", email_verified=False, super_admin=True)
+        assert root.company.id == "velvet" and root.workspace is None
         for kwargs in (
             dict(email="ann@velvet.example", email_verified=False, super_admin=False),  # unverified proves nothing
             dict(email="zed@example.com", email_verified=True, super_admin=False),      # not a member

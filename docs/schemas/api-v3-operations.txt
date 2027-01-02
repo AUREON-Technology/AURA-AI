@@ -4,6 +4,7 @@
 # from aura_backend/. `untyped` marks a response with no schema (a bare JSONResponse dict).
 DELETE /api/v3/admin/blueprint/{company}/connectors/{connector_id}  query=-  body=-  ok=200=DeletedReply
 DELETE /api/v3/admin/companies/{slug}/members/{email}  query=-  body=-  ok=200=MemberRemovedReply
+DELETE /api/v3/admin/companies/{slug}/team  query=seen  body=-  ok=200=TeamChangeReply
 DELETE /api/v3/admin/connectors/{connector_id}  query=-  body=-  ok=200=DeletedReply
 DELETE /api/v3/admin/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/local-models/{name}  query=-  body=-  ok=200=untyped
@@ -73,6 +74,7 @@ GET /api/v3/admin/cloud-retention  query=-  body=-  ok=200=object
 GET /api/v3/admin/companies  query=-  body=-  ok=200=CompaniesReply
 GET /api/v3/admin/companies/{slug}  query=-  body=-  ok=200=CompanyReply
 GET /api/v3/admin/companies/{slug}/members  query=-  body=-  ok=200=MembersReply
+GET /api/v3/admin/companies/{slug}/team/preview  query=access,workspace_id  body=-  ok=200=AccessChangeReply
 GET /api/v3/admin/connectors  query=state  body=-  ok=200=ConnectorListReply
 GET /api/v3/admin/connectors/{connector_id}  query=-  body=-  ok=200=ConnectorReply
 GET /api/v3/admin/control/changes  query=limit  body=-  ok=200=object
@@ -119,6 +121,8 @@ GET /api/v3/admin/service-keys  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/sources  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/sources/{source_id}/documents  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/status  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/teams  query=after,limit,search  body=-  ok=200=TeamsReply
+GET /api/v3/admin/teams/{workspace_id}  query=-  body=-  ok=200=TeamReply
 GET /api/v3/admin/twin/diff  query=from,to  body=-  ok=200=TwinDiffReply
 GET /api/v3/admin/twin/versions  query=limit  body=-  ok=200=TwinVersionsReply
 GET /api/v3/admin/twin/versions/{version}  query=kind  body=-  ok=200=TwinVersionReply
@@ -419,6 +423,7 @@ PUT /api/v3/admin/care/paused  query=-  body=CarePausedRequest  ok=200=CareSched
 PUT /api/v3/admin/care/schedule  query=-  body=CareScheduleRequest  ok=200=CareScheduleReply
 PUT /api/v3/admin/client/update-policy  query=-  body=ClientUpdatePolicyRequest  ok=200=ClientUpdatePolicyView
 PUT /api/v3/admin/companies/{slug}/members/{email}  query=-  body=-  ok=200=MemberAddedReply
+PUT /api/v3/admin/companies/{slug}/team  query=-  body=TeamChange  ok=200=TeamChangeReply
 PUT /api/v3/admin/model-choices  query=-  body=ModelChoicesRequest  ok=200=ModelChoicesView
 PUT /api/v3/admin/plans/{plan_id}/limits  query=-  body=PlanLimitsRequest  ok=200=PlanLimitsView
 PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView

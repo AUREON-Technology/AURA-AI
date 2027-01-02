@@ -233,3 +233,34 @@ class TestAccessPageMutationsAreAudited:
                                            "blueprint_deployment")
         assert others is True
         assert only_self is True, "the env-list SuperAdmin can decide what ops@ requested"
+
+
+# --- ADR-094: a new team for a customer -----------------------------------------------------------
+
+
+class TestANewTeamForACustomer:
+    def test_it_needs_a_super_admin_and_says_when_accounts_cannot_be_read(self, container, no_database) -> None:
+        body = {"name": "VELVET", "owner_email": "olga@velvet.example"}
+        client = _app(container)
+        assert client.post("/api/v3/admin/teams", json=body).status_code == 401
+        pair = jwt_auth.issue_token_pair({"uid": "u", "email": "olga@velvet.example", "email_verified": True, "role": "Admin"})
+        refused = client.post("/api/v3/admin/teams", json=body, headers={"Authorization": f"Bearer {pair['access_token']}"})
+        assert refused.status_code == 403
+        assert client.post("/api/v3/admin/teams", json=body, headers=_root_headers()).status_code == 503
+        assert client.post("/api/v3/admin/teams", json={"name": ""}, headers=_root_headers()).status_code == 422
+
+    @needs_postgres
+    async def test_its_owner_is_the_person_with_that_email(self, container, database) -> None:
+        with _app(container) as client:
+            _add_user(client, "Olga@velvet.example", "uid-olga")
+            made = client.post("/api/v3/admin/teams", headers=_root_headers(),
+                               json={"name": " VELVET ", "owner_email": " olga@VELVET.example "})
+            nobody = client.post("/api/v3/admin/teams", headers=_root_headers(),
+                                 json={"name": "X", "owner_email": "nobody@velvet.example"})
+        assert made.status_code == 201, made.text
+        assert nobody.status_code == 404
+        [(team, mine)] = [pair for pair in await container.tenancy.store.memberships_of("uid-olga")
+                          if pair[0].kind.value == "team"]
+        assert (team.id, team.name, mine.role.value) == (made.json()["workspace_id"], "VELVET", "owner")
+        [event] = await container.audit.query(action="admin.team.create")
+        assert event.actor == ROOT and event.resource == f"workspace:{team.id}" and event.detail == {"owner": "uid-olga"}

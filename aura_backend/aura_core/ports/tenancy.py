@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Sequence, Protocol
 
-from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceRole
+from ..domain.tenancy import Invite, Membership, TeamSummary, Workspace, WorkspaceRole
 
 __all__ = ["TenancyStore"]
 
@@ -22,6 +22,10 @@ class TenancyStore(Protocol):
     async def get_workspace(self, workspace_id: str) -> Workspace | None: ...
 
     async def personal_workspace(self, user_id: str) -> Workspace | None: ...
+
+    async def list_teams(self, limit: int, after: str | None = None, search: str = "") -> list[TeamSummary]:
+        """Every team, newest first, for an operator. ``after`` is the id of the last one they hold;
+        ``search`` matches part of the team's name or of its Owner's address, whatever the case."""
 
     async def erase_user(self, user_id: str, *, emails: Sequence[str] = ()) -> int:
         """Account erasure (KAN-227): the person's membership rows in every workspace and the

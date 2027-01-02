@@ -257,3 +257,27 @@ async def test_accept_stores_the_given_email(store) -> None:
     invite = await _invite(store, ws)
     await store.accept_invite(invite.invite_id, user_id="u3", at=T0 + timedelta(hours=1), seat_limit=5, email="u3@example.com")
     assert {m.user_id: m.email for m in await store.list_members(ws.id)}["u3"] == "u3@example.com"
+
+
+async def test_list_teams_pages_newest_first_and_never_shows_a_personal_workspace(store) -> None:
+    await _workspace(store, "u1", kind=WorkspaceKind.PERSONAL, name="Personal")
+    made = []
+    for n, name in enumerate(("Alpha", "Beta 100%", "Gamma")):
+        ws = Workspace(id=new_workspace_id(), kind=WorkspaceKind.TEAM, name=name, created_by="u1",
+                       created_at=T0 + timedelta(minutes=n))
+        await store.create_workspace(ws, Membership(ws.id, "u1", OWNER, ws.created_at, email=f"own{n}@example.com"))
+        made.append(ws)
+    invite = await _invite(store, made[0])
+    await store.accept_invite(invite.invite_id, user_id="u2", at=T0 + timedelta(hours=1), seat_limit=5)
+
+    first = await store.list_teams(2)
+    assert [t.workspace.name for t in first] == ["Gamma", "Beta 100%"]
+    [last] = await store.list_teams(2, first[-1].workspace.id)
+    assert (last.workspace.id, last.owner_email, last.members) == (made[0].id, "own0@example.com", 2)
+    assert await store.list_teams(2, last.workspace.id) == []
+    assert await store.list_teams(5, "ws_gone") == []
+    # by part of the name or of the Owner's address, whatever the case; a wildcard is just a character
+    assert [t.workspace.name for t in await store.list_teams(5, search="aMm")] == ["Gamma"]
+    assert [t.workspace.name for t in await store.list_teams(5, search="OWN1@")] == ["Beta 100%"]
+    assert [t.workspace.name for t in await store.list_teams(5, search="%")] == ["Beta 100%"]
+    assert await store.list_teams(5, search="_") == []

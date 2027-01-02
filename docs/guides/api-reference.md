@@ -618,6 +618,12 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `GET /admin/operators` | Admin+ | Operator directory (read); 503 when the database cannot be read |
 | `PATCH /admin/operators/{email}/role` | SuperAdmin | Assign a role |
 | `POST /admin/operators/{email}/revoke-sessions` | SuperAdmin | Drop refresh tokens |
+| `GET /admin/teams` | SuperAdmin | Every team, newest first: owner, plan, people, this month's messages (null where the plan does not pool them) and its connected system. `limit` (1 to 100), `after`, `search` (part of the name or the Owner's email) |
+| `POST /admin/teams` | SuperAdmin | `{name, owner_email}`: make a team for a customer. 404 when nobody with that email has signed in yet |
+| `GET /admin/teams/{workspace_id}` | SuperAdmin | One team, its members and which of them may use the connected system |
+| `GET /admin/companies/{slug}/team/preview` | SuperAdmin | `workspace_id`, `access` (`admins` or `everyone`): who would keep, lose and gain the system. Without `workspace_id`, if it were detached. Changes nothing; returns `seen` |
+| `PUT /admin/companies/{slug}/team` | SuperAdmin | `{workspace_id, access, seen}`: attach the system to a team, or change who in it may use it. 409 when the people changed since `seen`, or the team already has a system (ADR-094) |
+| `DELETE /admin/companies/{slug}/team?seen=` | SuperAdmin | Detach: the system's own email list counts again |
 | `POST /admin/users/{subject}/forget` | SuperAdmin | GDPR erase; returns counts only |
 | `GET /admin/me` | Developer+ | Resolved role for the console chrome |
 
