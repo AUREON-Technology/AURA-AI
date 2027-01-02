@@ -283,22 +283,50 @@ class TestUploadTextFormats:
             html_hits = client.post("/api/v3/knowledge/search", json={"query": "PUFFIN-5503 delivery dock"}, headers=_as("alice")).json()["results"]
             assert not any("alert(" in hit["content"] or "<p>" in hit["content"] for hit in html_hits), "markup or script was indexed"
 
-    def test_a_text_file_that_is_not_utf8_is_refused_with_the_reason(self, container) -> None:
+    def test_an_arabic_file_from_an_older_windows_program_is_read_as_written(self, container) -> None:
+        """ADR-095. It used to be refused as "not UTF-8"."""
         from fastapi.testclient import TestClient
 
         with TestClient(_app(container)) as client:
-            response = _upload(client, "latin.txt", "caf\xe9 au lait".encode("latin-1") + b"\xff\xfe")
-            assert response.status_code == 422 and "UTF-8" in response.json()["message"]
+            body = _upload(client, "prices.csv", "الصنف,السعر\nكرسي,450\nمكتب,900\n".encode("windows-1256")).json()
+            stored = client.get(f"/api/v3/knowledge/documents/{body['document_id']}", params={"content": "true"},
+                                headers=_as("alice")).json()
+        assert "كرسي" in stored["content"] and "total 1,350" in stored["content"]
+        assert body["file"]["encoding"] == "windows-1256" and body["file"]["rows"] == 2
+
+    def test_office_files_and_archives_are_read_by_what_they_are(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        from tests.unit.test_docx_pptx_xlsx_readers import _docx
+
+        word = _docx("<w:p><w:r><w:t>The HERON-4410 contract ends in June.</w:t></w:r></w:p>")
+        with TestClient(_app(container)) as client:
+            # The name lies; the content decides.
+            body = _upload(client, "contract.pdf", word, title="contract").json()
+            assert body["created"] and body["file"]["type"] == "docx" and body["file"]["status"] == "read"
+            assert _found(client, "alice", "HERON-4410 contract", "HERON")
+            listed = client.get("/api/v3/knowledge/documents", headers=_as("alice")).json()["documents"]
+        assert listed[0]["file"]["label"] == "Word document" and listed[0]["file"]["bytes"] == len(word)
+
+    def test_a_file_nobody_can_read_is_refused_unless_the_app_can_show_it(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        design = b"fig-kiwi\x00\x01\x02" * 20
+        with TestClient(_app(container)) as client:
+            refused = _upload(client, "Logo.fig", design)
+            assert refused.status_code == 422
+            assert refused.json()["details"]["reason"] == "file_unreadable"
+            assert refused.json()["details"]["file"]["label"] == "Figma design"
             assert client.get("/api/v3/knowledge", headers=_as("alice")).json()["documents"] == 0
-
-    @pytest.mark.parametrize("name", ["report.docx", "sheet.xlsx", "archive.tar.gz", "image.png", ".hidden"])
-    def test_any_other_type_is_a_422_that_lists_what_is_supported(self, container, name: str) -> None:
-        from fastapi.testclient import TestClient
-
-        with TestClient(_app(container)) as client:
-            response = _upload(client, name, b"data")
-        assert response.status_code == 422
-        assert response.json()["details"]["supported"] == ["pdf", "md", "txt", "html"]
+            kept = client.post(
+                "/api/v3/knowledge/documents/upload", params={"any_type": "true"}, data={"title": "Logo.fig"},
+                files={"file": ("Logo.fig", design, "application/octet-stream")}, headers=_as("alice"),
+            )
+            assert kept.status_code == 200, kept.text
+            stored = client.get(f"/api/v3/knowledge/documents/{kept.json()['document_id']}",
+                                params={"content": "true"}, headers=_as("alice")).json()
+        assert kept.json()["file"]["status"] == "unreadable"
+        assert "Logo.fig (Figma design" in stored["content"] and "Only its name and details are known" in stored["content"]
 
     def test_a_pdf_and_a_name_with_no_extension_still_take_the_pdf_path(self, container) -> None:
         from fastapi.testclient import TestClient

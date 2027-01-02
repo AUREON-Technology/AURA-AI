@@ -56,10 +56,19 @@ def test_a_nul_character_anywhere_in_metadata_is_refused(container, metadata) ->
     assert response.status_code == 422, response.text
 
 
-@pytest.mark.parametrize("data", [b"", b"this is not a pdf"])
+@pytest.mark.parametrize("data", [b"", b"%PDF-1.7 cut short before its pages"])
 def test_an_unreadable_pdf_is_the_callers_error(container, data) -> None:
     pytest.importorskip("pypdf")
     with _client(container) as client:
         response = client.post("/api/v3/knowledge/documents/upload", data={"title": "broken"},
                                files={"file": ("broken.pdf", data, "application/pdf")})
     assert response.status_code == 422, response.text
+
+
+def test_a_text_file_named_like_a_pdf_is_read_as_the_text_it_is(container) -> None:
+    """The content decides, not the name (ADR-095): this used to be refused as a broken PDF."""
+    with _client(container) as client:
+        response = client.post("/api/v3/knowledge/documents/upload", data={"title": "notes"},
+                               files={"file": ("notes.pdf", b"this is not a pdf", "application/pdf")})
+    assert response.status_code == 200, response.text
+    assert response.json()["file"]["type"] == "text"
