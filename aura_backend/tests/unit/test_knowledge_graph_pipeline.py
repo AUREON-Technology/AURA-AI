@@ -160,6 +160,15 @@ class TestProcessing:
         processed = _pipeline().process(GraphDelta(entities=(bad,)), text=ORG_CHART, source="s@v1")
         assert processed.rejected == [("entity:Sarah\x00Chen", "control_characters")]
 
+    async def test_names_on_separate_lines_are_kept(self) -> None:
+        """A page of headings lost every name that stood next to a line break."""
+        text = "Cairo University\nFaculty of Science\n\nSarah Chen\tAcme Corp\nBank of\nEngland"
+        processed = _pipeline().process(
+            await RuleEntityExtractor().extract(text), text=text, source="page@v1")
+        assert not processed.rejected
+        assert {e.name for e in processed.entities.values()} == {
+            "Cairo University", "Faculty of Science", "Sarah Chen", "Acme Corp", "Bank of England"}
+
     async def test_model_confidence_is_calibrated_and_capped(self) -> None:
         sarah = _llm_entity("Sarah Chen", "person")
         acme = _llm_entity("Acme Corp", "organisation")

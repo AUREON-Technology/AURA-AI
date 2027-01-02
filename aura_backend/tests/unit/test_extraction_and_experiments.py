@@ -106,6 +106,32 @@ class TestRuleExtraction:
         delta = await extractor.extract("Acme Corp acquired Acme Corp.")
         assert not delta.relations
 
+    @pytest.mark.parametrize("gap", ["\n", "\n\n", "\r\n", "\t", "  \n  "])
+    async def test_a_line_break_or_a_cell_ends_a_name(self, extractor, gap: str) -> None:
+        """Headings, list items and table cells: read as one name, both were refused and lost."""
+        delta = await extractor.extract(f"Cairo University{gap}Faculty of Science{gap}Annual Report 2026")
+        assert {e.name for e in delta.entities} == {"Cairo University", "Faculty of Science", "Annual Report"}
+
+    async def test_a_name_wrapped_after_its_connector_stays_whole(self, extractor) -> None:
+        delta = await extractor.extract("the rate set by the Bank of\nEngland on 12\nMarch 2026 rose")
+        assert {("Bank of England", "organisation"), ("12 March 2026", "date")} <= {
+            (e.name, e.type) for e in delta.entities}
+
+    async def test_a_heading_that_ends_in_a_connector_does_not_take_the_next_paragraph(self, extractor) -> None:
+        delta = await extractor.extract("Terms of\n\nCairo University")
+        assert "Terms of Cairo University" not in {e.name for e in delta.entities}
+        assert "Cairo University" in {e.name for e in delta.entities}
+
+    async def test_a_relation_may_wrap_but_its_names_may_not(self, extractor) -> None:
+        delta = await extractor.extract("Meet The Team\nSarah Chen works\nat Acme Corp\nCairo Office")
+        (relation,) = delta.relations
+        assert (relation.subject_key, relation.predicate, relation.object_key) == (
+            "person:sarah-chen", "works_at", "organisation:acme-corp")
+
+    async def test_a_hard_space_is_inside_a_name(self, extractor) -> None:
+        delta = await extractor.extract("signed by Sarah\u00a0Chen today")
+        assert [e.name for e in delta.entities] == ["Sarah Chen"]
+
     async def test_the_entity_ceiling_is_enforced(self) -> None:
         """An unbounded extractor on a large document is a memory and storage problem."""
         text = " ".join(f"Entity Number{i} exists." for i in range(200))
