@@ -205,7 +205,7 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
     PromptTemplate(
         id="system.company_ask",
         version="1.0.0",
-        description="A question a company's own staff asked from the company's own app (ADR-096).",
+        description="A question a company's own staff asked from the company's own app (ADR-097).",
         tags=("system", "agent", "adaptation"),
         variables=variables(
             _ARABIC_REPLY,

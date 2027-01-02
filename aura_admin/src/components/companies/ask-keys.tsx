@@ -15,7 +15,7 @@ import type { CompanyAskUse, IssuedServiceKey } from "@/lib/types";
 /** Requests a minute one key may make: the company's server asks for all its staff with it. */
 const RATE = 10;
 
-/** ADR-096: today's questions from a company's own apps, and the keys its server asks with. */
+/** ADR-097: today's questions from a company's own apps, and the keys its server asks with. */
 export function AskKeys({ slug, name }: { slug: string; name: string }) {
   const { t, errorText, lang } = useI18n();
   const [use, setUse] = useState<CompanyAskUse | null>(null);

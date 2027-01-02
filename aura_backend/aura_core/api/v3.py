@@ -1360,12 +1360,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "max_image_bytes": vision.max_image_bytes,
                 "max_request_image_bytes": vision.max_request_image_bytes,
             },
-            "knowledge": {"max_upload_bytes": settings.knowledge.max_document_bytes},
-            "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
+            # ``any_type`` (ADR-095): both take every kind of file, so a picker need not filter.
+            "knowledge": {"max_upload_bytes": settings.knowledge.upload_bytes, "any_type": True,
+                          "reads_media": container.file_reading.reads_media},
+            "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes, "any_type": True,
+                            "reads_media": container.file_reading.reads_media},
             # What a chat can make here (ADR-084); the app hides "Create image" when images is false.
             "generated_media": await _generated_media_capabilities(),
             # ADR-082: files kept in a chat's context (``/chats/{session_id}/files``).
-            "chat_files": chat_files_capability(settings),
+            "chat_files": chat_files_capability(settings, reads_media=container.file_reading.reads_media),
             # The same two objects the voice routes refuse without.
             "voice": {
                 "notes": getattr(container, "stt_engine", None) is not None,

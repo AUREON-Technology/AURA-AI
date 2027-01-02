@@ -111,7 +111,7 @@ class Goal:
     #: the files and output themselves (ADR-089). Runtime only: never stored with a held plan.
     workbench: Any = field(default=None, compare=False, repr=False)
     #: Room for the planner's prompt, in characters, when this goal's tools need more than its persona's
-    #: own cap (a company's tools, asked from its own app, ADR-096). ``0``: the persona's cap.
+    #: own cap (a company's tools, asked from its own app, ADR-097). ``0``: the persona's cap.
     prompt_chars: int = 0
 
     def __post_init__(self) -> None:

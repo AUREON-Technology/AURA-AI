@@ -441,10 +441,17 @@ class TurnChatFile {
   final String name;
   final ChatFileMode mode;
 
-  const TurnChatFile({required this.name, required this.mode});
+  /// Why it was left out, when it was not for want of room: `reading`, `failed` or `name_only`.
+  final String reason;
+
+  const TurnChatFile({required this.name, required this.mode, this.reason = ''});
 
   factory TurnChatFile.fromJson(Map<String, dynamic> json) =>
-      TurnChatFile(name: json['name']?.toString() ?? '', mode: chatFileModeFrom(json['mode']));
+      TurnChatFile(
+        name: json['name']?.toString() ?? '',
+        mode: chatFileModeFrom(json['mode']),
+        reason: json['reason']?.toString() ?? '',
+      );
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -454,6 +461,7 @@ class TurnChatFile {
           ChatFileMode.leftOut => 'left_out',
           ChatFileMode.unknown => 'unknown',
         },
+        if (reason.isNotEmpty) 'reason': reason,
       };
 }
 

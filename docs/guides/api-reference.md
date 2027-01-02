@@ -17,7 +17,7 @@ mounted. New work must target v3.
 WebSockets included), has its own per-minute rate, and a service turn never uses memory, tools or
 a session. See [ADR-029](../architecture/029-service-principals-and-caller-context.md). The one key that
 reaches tools is a company's, on that company's `ask` address
-([ADR-096](../architecture/096-company-questions-from-its-own-apps.md)).
+([ADR-097](../architecture/097-company-questions-from-its-own-apps.md)).
 
 ---
 
@@ -460,13 +460,20 @@ Files attached to one chat, kept in its context. Off unless `AURA_CHAT_FILES_ENA
 
 | Route | What it does |
 |---|---|
-| `POST /api/v3/chats/{session_id}/files` | Multipart `file`. 201 `{file, files, room, max_files}`. 413 past `max_file_bytes`; 422 `chat_file_unreadable`; 402 `plan_limit` with `limit: chat_files` (chat full) or `limit: storage` |
-| `GET /api/v3/chats/{session_id}/files` | `{files, room: {used_share, budget_chars}, max_files}`; each file has `mode`: `whole`, `parts` or `left_out` |
+| `POST /api/v3/chats/{session_id}/files` | Multipart `file`. 201 `{file, files, room, max_files}`. With `?any_type=true` a file AURA cannot read is kept by its name (`status: unreadable`, `details.reason`); without it that is 422 `chat_file_unreadable`. 413 past `max_file_bytes`; 402 `plan_limit` with `limit: chat_files` (chat full) or `limit: storage` |
+| `GET /api/v3/chats/{session_id}/files` | `{files, room: {used_share, budget_chars}, max_files}`; each file has `mode`: `whole`, `parts` or `left_out`, `state` (`ready`, `reading`, `failed`) and `details` (below) |
+| `GET /api/v3/chats/{session_id}/files/{file_id}` | What AURA read from it: `{file, text, offset, next_offset}`, 50,000 characters at a time (`?offset=`) |
 | `DELETE /api/v3/chats/{session_id}/files/{file_id}` | Removes the file and gives its storage back. 404 for a file this chat does not have |
 | `POST /api/v3/chats/{session_id}/files/{file_id}/knowledge` | Also saves the text to Knowledge (idempotent) |
 
+`details` (ADR-095) says what a file is and what was not read, for an app to word: `type`, `label`, `family`; `reason`
+(`program`, `password`, `needs_converter`, `no_text`, `damaged`, `unsupported`, `empty`, `too_large`, `time`, `pages`,
+`members`, `rows`, `cut`); `claimed` when the name promised another type; and the counts that apply (`pages`, `unread_pages`,
+`rows`, `sheets`, `files`, `files_read`, `members` ...).
+
 `/chat` and `/chat/stream` take `use_chat_files` (default `true`) and `images[].name`. The
-stream's `done` frame carries `chat_files: [{id, name, mode, chars_used}]`, and
+stream's `done` frame carries `chat_files: [{id, name, mode, chars_used}]`, with `reason` (`name_only`, `reading`, `failed`)
+on one left out for another cause than room, and
 `degraded_reasons` gains `chat_files_skipped` when no provider may take the files. Deleting a
 chat or a session deletes its files.
 
@@ -489,6 +496,28 @@ Without `document_id`, the id is derived deterministically from the caller and t
 same upload retried on another worker or after a restart lands on the same document (and
 overwrites any partially written chunks) instead of creating a duplicate. A `document_id` that
 already belongs to another user is refused with `409 conflict`.
+
+### `POST /api/v3/knowledge/documents/upload`
+
+Multipart `file` and `title`. Takes every file type, by its content (ADR-095), up to
+`capabilities.knowledge.max_upload_bytes`. The answer adds `pages`, `unreadable_pages`, `notes` and `file` (name, size, type,
+how much was read; the same words as `details` above). A file with no text AURA can read is 422 `file_unreadable`, or is kept
+by its name and details with `?any_type=true`. `GET /api/v3/knowledge/documents` returns each document's `file`.
+
+### Files that take long to read (ADR-096)
+
+With the file reader service on, `reads_media` is true in `capabilities` under `chat_files`, `knowledge` and `agent_tasks`, and
+recordings, film, older Office files, RAR, 7Z and iPhone photos are read. An upload that is not finished in about 12 seconds
+comes back with `state: reading`, and `details.progress_done`, `progress_total` and `progress_unit` where there is a length to show:
+
+- **Chat:** the file is in the list at once. Ask the list again until `state` is `ready` or `failed`.
+- **Library** (`any_type=true` only): `202 {reading: {id, name, bytes, state, details, created_at}}`. It is not a document yet.
+  The first page of `GET /api/v3/knowledge/documents` has `reading`, the files on their way or not finished.
+- **Projects:** `GET /api/v3/agents/tasks/attachments/{attachment_id}` returns `{attachment}`. Starting a build with one that is
+  still being read is 409 `attachments_reading`.
+
+`reason: time` means the reader ran out of time, `reason: allowance` that the person's listening time for today is used up. 503
+`file_reader` means the service could not be reached and the file needs it; add it again later.
 
 `quarantined > 0` means chunks contained instruction-shaped content and were fenced. They are
 still retrievable; they cannot issue instructions, and a turn that retrieves one cannot run a
@@ -626,7 +655,7 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `GET /admin/companies/{slug}/team/preview` | SuperAdmin | `workspace_id`, `access` (`admins` or `everyone`): who would keep, lose and gain the system. Without `workspace_id`, if it were detached. Changes nothing; returns `seen` |
 | `PUT /admin/companies/{slug}/team` | SuperAdmin | `{workspace_id, access, seen}`: attach the system to a team, or change who in it may use it. 409 when the people changed since `seen`, or the team already has a system (ADR-094) |
 | `DELETE /admin/companies/{slug}/team?seen=` | SuperAdmin | Detach: the system's own email list counts again |
-| `GET /admin/companies/{slug}/ask` | SuperAdmin | Questions asked today from the company's own apps: `{used, allowed, per_person, resets_at, keys}` (ADR-096) |
+| `GET /admin/companies/{slug}/ask` | SuperAdmin | Questions asked today from the company's own apps: `{used, allowed, per_person, resets_at, keys}` (ADR-097) |
 | `POST /admin/users/{subject}/forget` | SuperAdmin | GDPR erase; returns counts only |
 | `GET /admin/me` | Developer+ | Resolved role for the console chrome |
 

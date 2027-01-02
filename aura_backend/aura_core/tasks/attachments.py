@@ -81,3 +81,17 @@ class TaskAttachmentStore:
         except ValueError:
             return None
         return value if isinstance(value, dict) else None
+
+    async def finish(self, owner: str, attachment_id: str, fields: Mapping[str, Any]) -> bool:
+        """Write what was read into an attachment that is still being read (ADR-096). ``False`` when it
+        expired or another worker finished it first."""
+        key = self._key(owner, attachment_id)
+        raw = await self._cache.get(key)
+        try:
+            held = json.loads(raw) if raw else None
+        except ValueError:
+            held = None
+        if not isinstance(held, dict) or held.get("state") != "reading":
+            return False
+        return bool(await self._cache.compare_and_set(
+            key, raw, json.dumps({**held, **dict(fields)}).encode("utf-8"), ttl_s=self._ttl_s))

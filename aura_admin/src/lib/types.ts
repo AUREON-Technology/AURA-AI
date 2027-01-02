@@ -295,7 +295,7 @@ export type ServiceKey = {
   /** `service:<name>`: the identity the key acts as. */
   principal: string;
   routes: string[];
-  /** The one company whose own apps ask with this key (ADR-096); null for every other key. */
+  /** The one company whose own apps ask with this key (ADR-097); null for every other key. */
   company?: string | null;
   rate_per_minute: number;
   created_at: string;

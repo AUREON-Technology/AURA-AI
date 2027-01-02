@@ -1,4 +1,4 @@
-"""Questions asked from a company's own apps (ADR-096).
+"""Questions asked from a company's own apps (ADR-097).
 
 The company's server asks for one signed-in person; :class:`CompanyAskService` checks the question's
 scope against the company's live tools, counts it, runs the turn in the background and keeps the

@@ -1,4 +1,4 @@
-"""Asking a company's tools from that company's own apps (ADR-096).
+"""Asking a company's tools from that company's own apps (ADR-097).
 
 No database, no network, no model. The scope rules are checked on compiled templates; the rest runs
 through the real gateway app, the real authenticator, the real ``AIKernel`` and the HR pilot golden

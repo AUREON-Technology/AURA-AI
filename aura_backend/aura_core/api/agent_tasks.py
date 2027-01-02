@@ -54,6 +54,7 @@ from ..domain.errors import (
 from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
 from ..domain.custom_agents import is_custom_agent_id
 from ..domain.agent_schedules import PLAN_ALLOWANCE, next_due
+from ..domain.chat_files import shown_details
 from ..domain.notifications import NotificationKind
 from ..domain.plans import PlanLimitError
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
@@ -65,6 +66,7 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 from ..security.rate_limit import extract_client_ip
+from ..tasks.file_reading import Ticket
 from ..tasks.schedules import OccurrenceRefused, ScheduleFirer, stop_mark_key
 from ..tasks import (
     AgentTask,
@@ -261,6 +263,11 @@ def register_agent_task_ops(
     class FollowUpRequest(PlanActionRequest):
         #: The person's next message to the Engineer in this build.
         message: str = Field(min_length=1, max_length=8000)
+
+    class AttachmentResponse(BaseModel):
+        """An attachment: ``id``, ``name``, ``state``, how much was read, and why not all of it."""
+
+        attachment: dict[str, Any]
 
     class TaskThreadResponse(BaseModel):
         #: Every turn of the build, oldest first, each as ``AgentTask.public()``.
@@ -717,6 +724,39 @@ def register_agent_task_ops(
     #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
     max_attachment_entries = 60
 
+    def attachment_fields(read: Any) -> dict[str, Any]:
+        """What is kept of a file that has been read."""
+        return {
+            "kind": read.kind, "status": read.status, "chars": len(read.text), "notes": list(read.notes),
+            "members": [{"name": m.name, "status": m.status, "kind": m.kind, "label": m.label}
+                        for m in read.members][:200],
+            "details": {k: v for k, v in read.details.items() if k != "members"},
+            "text": read.text,
+            "files": [[path, body] for path, body in read.files],
+        }
+
+    async def settle_attachment(owner: str, attachment_id: str, record: dict[str, Any], *,
+                                wait_s: float = 0.0) -> dict[str, Any]:
+        """Collect an attachment that has been read by now (ADR-096), else say how far it has got."""
+        if record.get("state") != "reading":
+            return record
+        ticket, details, looked = Ticket.of(record["details"]), record["details"], None
+        if ticket is not None:
+            looked = await container.file_reading.look(record["name"], details, ticket, wait_s=wait_s)
+            if looked.state == "reading":
+                return {**record, "details": {**details, **looked.progress}}
+        read = looked.read if looked is not None else None
+        fields = {"state": "failed", "details": {k: v for k, v in details.items() if not k.startswith(("_", "progress_"))}}
+        if read is not None:
+            fields = {"state": "ready", **attachment_fields(read)}
+        if await container.task_attachments.finish(owner, attachment_id, fields) and ticket is not None:
+            await container.file_reading.close(owner, ticket, read)
+        return {**record, **fields}
+
+    def attachment_view(attachment_id: str, record: dict[str, Any]) -> dict[str, Any]:
+        return {"id": attachment_id, **{k: v for k, v in record.items() if k not in ("id", "text")},
+                "details": shown_details(record.get("details") or {})}
+
     async def _attachment_context(
         owner: str, ids: list[str],
     ) -> tuple[list[dict[str, Any]], tuple[dict[str, Any], ...], list[dict[str, Any]]]:
@@ -726,6 +766,7 @@ def register_agent_task_ops(
         Another person's id, or one that expired, is 404; more text than a turn carries is 422
         naming the files, never a silent cut."""
         store_ = getattr(container, "task_attachments", None)
+        unfinished: list[str] = []
         entries: list[dict[str, Any]] = []
         meta: list[dict[str, Any]] = []
         names: list[str] = []
@@ -736,6 +777,10 @@ def register_agent_task_ops(
             record = await store_.get(owner, attachment_id) if store_ is not None else None
             if record is None:
                 raise NotFoundError("attachment not found", details={"attachment_id": attachment_id})
+            record = await settle_attachment(owner, attachment_id, record)
+            if record.get("state") == "reading":
+                unfinished.append(str(record.get("name") or "attachment"))
+                continue
             name = str(record.get("name") or "attachment")
             names.append(name)
             source = safe_context_source(f"attachment:{name}")
@@ -755,7 +800,8 @@ def register_agent_task_ops(
                                 "text": f"The person attached {name} ({record.get('kind')}); {said}. {note}".strip()})
             meta.append({"id": attachment_id, "name": name, "kind": record.get("kind"), "status": status})
             # An archive's members under a folder named after it; any other file on its own.
-            folder = (name[:-4] if name.lower().endswith(".zip") else name) if record.get("kind") == "zip" else None
+            archive = (record.get("details") or {}).get("family") == "archive" or record.get("kind") == "zip"
+            folder = re.sub(r"(?i)\.(?:zip|tgz|tar(?:\.(?:gz|bz2|xz))?)$", "", name) or name if archive else None
             for pair in record.get("files") or ():
                 rel, body = str(pair[0]), str(pair[1])
                 path = f"attachments/{folder}/{rel}" if folder else f"attachments/{rel}"
@@ -764,6 +810,9 @@ def register_agent_task_ops(
                     path, k = f"{stem}.{k}", k + 1
                 taken.add(path)
                 files.append({"path": path, "text": body, "source": source})
+        if unfinished:
+            raise ConflictError("some attached files are still being read; send the task again when they are done",
+                                details={"reason": "attachments_reading", "attachments": unfinished})
         if len(entries) > max_attachment_entries:
             raise AttachmentsTooLargeError(
                 "the attachments hold more text than one task can carry; attach fewer or shorter files",
@@ -795,16 +844,15 @@ def register_agent_task_ops(
     @router.post("/agents/tasks/attachments", status_code=201)
     async def upload_attachment(
         request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
+        any_type: bool = Query(default=False, description="The app can show a file that is still being read."),
     ) -> JSONResponse:
         """Attach a file of any type to a project (ADR-064, decision D-5): ``201`` with
-        ``{id, name, bytes, kind, status, chars, notes, members}``. ``status`` is ``read``,
+        ``{id, name, bytes, kind, status, chars, notes, members, details}``. ``status`` is ``read``,
         ``partly_read`` or ``unreadable`` -- an image or audio file is accepted and named, its
         contents reported unreadable unless the deployment has an OCR engine, which reads an
         image's text (ADR-066). Send the ``id`` in ``attachments`` when submitting the
         task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
-        from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
-
-        from .uploads import read_upload
+        from .uploads import daily_listening_s, read_upload
 
         await enforce_rate_limit(request, caller, "ingest")
         owner = caller.user_id.value
@@ -824,20 +872,43 @@ def register_agent_task_ops(
                 limit="attachment_storage", plan=plan_id, used=held, allowed=quota,
             )
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
-        read = await asyncio.to_thread(read_attachment, name, data)
-        ocr = getattr(container, "ocr_engine", None)
-        if read.status == "unreadable" and ocr is not None and is_image(data):
-            read = await ocr_image_attachment(name, data, ocr)
-        record = {
-            "name": name, "bytes": len(data), "kind": read.kind, "status": read.status,
-            "chars": len(read.text), "notes": list(read.notes),
-            "members": [{"name": m.name, "status": m.status, "kind": m.kind} for m in read.members][:200],
-            "text": read.text,
-            "files": [[path, body] for path, body in read.files],
-        }
-        attachment_id = await container.task_attachments.put(caller.user_id.value, record)
-        view = {k: v for k, v in record.items() if k != "text"}
-        return JSONResponse(status_code=201, content={"attachment": {"id": attachment_id, **view}})
+        # A project is built from what was sent, so a web page or notebook stays its own code, and a
+        # repository in a ZIP is not cut short.
+        record: dict[str, Any] = {"name": name, "bytes": len(data), "state": "ready"}
+        if any_type:
+            begun = await container.file_reading.begin(
+                name, data, owner=owner, daily_listen_s=await daily_listening_s(container, caller),
+                keep_source=True, max_chars=None)
+            if begun.read is None:
+                record |= {"state": "reading", "kind": begun.details["type"], "status": "unreadable", "chars": 0,
+                           "notes": [], "members": [], "details": dict(begun.details), "text": "", "files": []}
+            else:
+                record |= {"state": "failed" if begun.failed else "ready", **attachment_fields(begun.read)}
+        else:
+            read = await container.file_reading.read(name, data, keep_source=True, max_chars=None)
+            record |= attachment_fields(read)
+        attachment_id = await container.task_attachments.put(owner, record)
+        if record["state"] == "reading":
+            async def settle(wait_s: float) -> bool:
+                now = await container.task_attachments.get(owner, attachment_id)
+                return now is None or (await settle_attachment(owner, attachment_id, now, wait_s=wait_s))["state"] != "reading"
+
+            container.file_reading.follow(settle)
+        return JSONResponse(status_code=201, content={"attachment": attachment_view(attachment_id, record)})
+
+    @router.get("/agents/tasks/attachments/{attachment_id}", response_model=AttachmentResponse)
+    async def get_attachment(
+        attachment_id: str, request: Request, caller: Any = Depends(principal),
+    ) -> Any:
+        """One attachment as it stands: an app that got ``state: reading`` from the upload asks here
+        until it is ``ready`` or ``failed`` (ADR-096). ``404`` once it has expired."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = caller.user_id.value
+        record = await container.task_attachments.get(owner, attachment_id)
+        if record is None:
+            raise NotFoundError("attachment not found", details={"attachment_id": attachment_id})
+        record = await settle_attachment(owner, attachment_id, record)
+        return {"attachment": attachment_view(attachment_id, record)}
 
     class GitHubNotConnectedError(ConflictError):
         kind = "github_not_connected"

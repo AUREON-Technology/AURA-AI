@@ -8,7 +8,23 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-31** (Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2027-01-02** (any file type in chat, the Library and builds; Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2027-01-02 (any file type, branch `claude/all-file-types-app`, draft PR)
+
+Plan [`all-file-types_plan.md`](../plans/all-file-types_plan.md), draft 2 ([ADR-095](../architecture/095-one-reader-for-every-file.md)).
+BUILT, TESTED locally with widget tests in English and Arabic, not run on a phone. It asks the server what it takes, so
+against an older server every screen stays as it was.
+
+- **Chat:** the + sheet says any file works and how big. Each file shows what it is, how much of it was read, and what was
+  left out. A tap opens **What AURA read**, or says plainly that only the name and details are known and how to get it read.
+  Photos go in as files where no model sees pictures. A file still being read is followed until it is done.
+- **Library:** every type, several files at once with a line each, and the same type and reading lines on a document.
+- **Code:** a build's files show their type and how much was read, and the build waits for one still being read.
+- The words are in `lib/core/files/file_words.dart`, one place for all three, in English and Egyptian Arabic.
+
+Tests: `test/core/file_words_test.dart`, `test/chat/chat_files_test.dart`, `test/knowledge/any_file_upload_test.dart`,
+`test/engineering_new_project_test.dart`.
 
 ## Update 2026-12-31 (Android install link on the website, branch `anas/android-install-link-ijvzxt`, draft PR)
 

@@ -1,7 +1,7 @@
 # Plan: a company's own apps ask its system
 
 Status: **approved by the owner 2027-01-02 ("Build both drafts"), as two draft pull requests: AURA, then VELVET.** Merging, the key
-on VELVET's server and VELVET's update are the owner's. Decision record: [ADR-096](../architecture/096-company-questions-from-its-own-apps.md).
+on VELVET's server and VELVET's update are the owner's. Decision record: [ADR-097](../architecture/097-company-questions-from-its-own-apps.md).
 
 ## Goal
 

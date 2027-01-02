@@ -98,9 +98,9 @@ class ChatAddMenuState extends ConsumerState<ChatAddMenu> {
     if (choice == null || !mounted) return;
     switch (choice) {
       case _Add.camera:
-        await _attachImages(widget.takePhoto ?? takePhoto);
+        await _attachPictures(widget.takePhoto ?? takePhoto);
       case _Add.photos:
-        await _attachImages(widget.pickImages ?? _pickPhotos);
+        await _attachPictures(widget.pickImages ?? _pickPhotos);
       case _Add.files:
         // ADR-082: a server that keeps files in the chat gets the file there. One that does not
         // takes it into the person's documents, as before.
@@ -118,9 +118,26 @@ class ChatAddMenuState extends ConsumerState<ChatAddMenu> {
     }
   }
 
+  /// Shown to the model that sees pictures where there is one. Where there is none, a picture joins
+  /// the chat as a file, and the words in it are read.
+  Future<void> _attachPictures(Future<List<PlatformFile>> Function() pick) async {
+    if (ref.read(visionCapabilitiesProvider).value?.canAttach ?? false) return _attachImages(pick);
+    try {
+      await attachChatFiles(context, ref, widget.conversationId, pickFiles: pick);
+    } on PhotoAccessRefused {
+      if (!mounted) return;
+      AuraSnackbar.show(context, message: context.l10n.chatCameraUnavailable, kind: AuraSnackbarKind.error);
+    }
+  }
+
   Future<List<PlatformFile>> _pickPhotos() {
     if (!isNativePhone()) return AttachImageButton.platformPick();
-    final limit = ref.read(visionCapabilitiesProvider).value?.maxImages ?? 1;
+    final vision = ref.read(visionCapabilitiesProvider).value;
+    if (vision == null || !vision.canAttach) {
+      final listing = ref.read(chatFilesProvider(widget.conversationId)).value ?? ChatFilesListing.empty;
+      return pickPhonePhotos(listing.maxFiles > 0 ? listing.maxFiles - listing.files.length : 1);
+    }
+    final limit = vision.maxImages;
     return pickPhonePhotos(limit - ref.read(pendingChatImagesProvider(widget.conversationId)).length);
   }
 
@@ -183,6 +200,9 @@ class _ChatAddSheet extends ConsumerWidget {
     final checkFailed = check.hasError && !check.isLoading;
     final chatFiles = ref.watch(chatFilesCapabilitiesProvider).value ?? ChatFilesCapabilities.off;
     final chatFull = chatFiles.enabled && (ref.watch(chatFilesProvider(conversationId)).value?.isFull ?? false);
+    // Without a model that sees pictures, a photo still goes in as a file.
+    final pictures = images || (chatFiles.enabled && chatFiles.anyType);
+    final picturesFull = images ? imagesFull : chatFull;
     final makesImages = createsImages && (ref.watch(generatedMediaCapabilitiesProvider).value?.images ?? false);
     final skill = ref.watch(chatSkillChoiceProvider(conversationId));
     final repo = ref.watch(chatRepoChoiceProvider(conversationId));
@@ -191,7 +211,12 @@ class _ChatAddSheet extends ConsumerWidget {
 
     final notes = [
       if (imagesFull) l10n.chatImageLimitReached,
-      if (chatFull) l10n.chatFilesFull,
+      if (chatFull)
+        l10n.chatFilesFull
+      else if (chatFiles.enabled && chatFiles.anyType)
+        chatFiles.readsMedia
+            ? l10n.chatAddAnyFile(chatFiles.maxMegabytes)
+            : l10n.chatAddAnyFileByName(chatFiles.maxMegabytes),
     ];
     return SafeArea(
       child: SingleChildScrollView(
@@ -204,19 +229,19 @@ class _ChatAddSheet extends ConsumerWidget {
             Row(
               children: [
                 for (final (i, tile) in [
-                  if (images && isNativePhone())
+                  if (pictures && isNativePhone())
                     _Tile(
                       key: const ValueKey('chat-add-camera'),
                       icon: Icons.photo_camera_outlined,
                       label: l10n.chatAddCamera,
-                      onTap: imagesFull ? null : () => close(_Add.camera),
+                      onTap: picturesFull ? null : () => close(_Add.camera),
                     ),
-                  if (images)
+                  if (pictures)
                     _Tile(
                       key: const ValueKey('chat-add-image'),
                       icon: Icons.image_outlined,
                       label: l10n.chatAddPhotos,
-                      onTap: imagesFull ? null : () => close(_Add.photos),
+                      onTap: picturesFull ? null : () => close(_Add.photos),
                     ),
                   _Tile(
                     key: const ValueKey('chat-add-file'),

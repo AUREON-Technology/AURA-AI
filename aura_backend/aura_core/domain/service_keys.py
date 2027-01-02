@@ -8,7 +8,7 @@ What a key can do is decided here, not by the caller:
 
 * **routes** -- an explicit allowlist drawn from :data:`SERVICE_ROUTES`. Anything else is a 403
   at the gateway, whatever the route's own checks would have said.
-  The one route outside that set is a company's own ask address (ADR-096), written with the company
+  The one route outside that set is a company's own ask address (ADR-097), written with the company
   in it (``POST /api/v3/blueprint/velvet/ask``). A key that holds it holds nothing else, so it can
   ask about that company and do nothing more.
 * **rate** -- its own per-minute turn budget, independent of any user's.

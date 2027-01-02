@@ -116,9 +116,10 @@ def test_chat_ceiling_with_the_defaults_stays_under_nginx() -> None:
 def test_the_gateway_applies_the_chat_ceiling_only_with_vision_on() -> None:
     from types import SimpleNamespace
 
-    from aura_core.config.settings import KnowledgeSettings
+    from aura_core.config.settings import AgentTaskSettings, ChatFilesSettings, KnowledgeSettings
     from aura_service import _apply_http_limits
 
+    files = {"chat_files": ChatFilesSettings(), "agent_tasks": AgentTaskSettings()}
     for enabled in (True, False):
         app = FastAPI()
 
@@ -126,7 +127,7 @@ def test_the_gateway_applies_the_chat_ceiling_only_with_vision_on() -> None:
         async def stream(request: Request) -> dict:
             return {"size": len(await request.body())}
 
-        _apply_http_limits(app, SimpleNamespace(knowledge=KnowledgeSettings(), vision=_vision(enabled)))
+        _apply_http_limits(app, SimpleNamespace(knowledge=KnowledgeSettings(), vision=_vision(enabled), **files))
         six_mb = b"x" * (6 * 1024 * 1024)
         status = TestClient(app).post("/api/v3/chat/stream", content=six_mb).status_code
         assert status == (200 if enabled else 413), enabled
@@ -137,20 +138,23 @@ def test_the_gateway_applies_the_chat_ceiling_only_with_vision_on() -> None:
 def _gateway_limited_app():
     from types import SimpleNamespace
 
-    from aura_core.config.settings import KnowledgeSettings
+    from aura_core.config.settings import AgentTaskSettings, ChatFilesSettings, KnowledgeSettings
     from aura_service import _apply_http_limits
 
     app = FastAPI()
 
     for path in ("/api/v3/knowledge/documents", "/api/v3/knowledge/documents/upload",
-                 "/api/v3/knowledge/documents/doc-1/cag-pin", "/api/v3/voice/transcribe"):
+                 "/api/v3/knowledge/documents/doc-1/cag-pin", "/api/v3/voice/transcribe",
+                 "/api/v3/chats/chat-1/files", "/api/v3/chats/chat-1/files/f-1/knowledge",
+                 "/api/v3/agents/tasks/attachments", "/api/v3/agents/tasks"):
         async def sink(request: Request) -> dict:
             return {"size": len(await request.body())}
 
         app.post(path)(sink)
 
     knowledge = KnowledgeSettings()
-    _apply_http_limits(app, SimpleNamespace(knowledge=knowledge, vision=_vision(False)))
+    _apply_http_limits(app, SimpleNamespace(knowledge=knowledge, vision=_vision(False),
+                                            chat_files=ChatFilesSettings(), agent_tasks=AgentTaskSettings()))
     return TestClient(app), knowledge
 
 
@@ -176,12 +180,36 @@ def test_transcribe_accepts_the_audio_size_it_advertises() -> None:
     assert client.post("/api/v3/voice/transcribe", content=b"x" * (MAX_AUDIO_BYTES + 4 * 1024 * 1024)).status_code == 413
 
 
+def test_every_file_route_takes_the_size_the_app_is_told(container) -> None:
+    """ADR-095: the flat 5MB cap refused files the app had promised to take (25MB everywhere since
+    ADR-096). Each advertised size must get through, and not much more."""
+    from aura_core.api.chat_files import chat_files_capability
+
+    settings = container.settings
+    client, _knowledge = _gateway_limited_app()
+    advertised = {
+        "/api/v3/chats/chat-1/files": chat_files_capability(settings)["max_file_bytes"],
+        "/api/v3/knowledge/documents/upload": settings.knowledge.upload_bytes,
+        "/api/v3/agents/tasks/attachments": settings.agent_tasks.attachment_max_bytes,
+    }
+    for path, size in advertised.items():
+        assert client.post(path, content=b"x" * (size + 1000)).status_code == 200, path
+        assert client.post(path, content=b"x" * (size + 3 * 1024 * 1024)).status_code == 413, path
+
+
+def test_the_wider_file_ceilings_do_not_leak_to_the_routes_beside_them() -> None:
+    client, _knowledge = _gateway_limited_app()
+    six_mb = b"x" * (6 * 1024 * 1024)
+    for path in ("/api/v3/chats/chat-1/files/f-1/knowledge", "/api/v3/agents/tasks"):
+        assert client.post(path, content=six_mb).status_code == 413, path
+
+
 def test_the_wider_document_ceiling_does_not_leak_to_its_sub_routes() -> None:
     client, knowledge = _gateway_limited_app()
     six_mb = b"x" * (6 * 1024 * 1024)
     assert client.post("/api/v3/knowledge/documents/doc-1/cag-pin", content=six_mb).status_code == 413
-    # The upload route keeps its own (narrower) ceiling, not the JSON route's.
-    over_upload = b"x" * (knowledge.max_document_bytes + 2 * 1024 * 1024)
+    # The upload route keeps its own ceiling, a file's, not the JSON route's.
+    over_upload = b"x" * (knowledge.upload_bytes + 2 * 1024 * 1024)
     assert client.post("/api/v3/knowledge/documents/upload", content=over_upload).status_code == 413
 
 

@@ -139,6 +139,7 @@ GET /api/v3/agents/runs/{run_id}/status  query=-  body=-  ok=200=object
 GET /api/v3/agents/subtasks  query=limit  body=-  ok=200=untyped
 GET /api/v3/agents/subtasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks  query=limit,persona,since,status  body=-  ok=200=untyped
+GET /api/v3/agents/tasks/attachments/{attachment_id}  query=-  body=-  ok=200=AttachmentResponse
 GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
@@ -156,6 +157,7 @@ GET /api/v3/capabilities  query=-  body=-  ok=200=untyped
 GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
 GET /api/v3/chat/runs/{run_id}/events  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/chats/{session_id}/files  query=-  body=-  ok=200=object
+GET /api/v3/chats/{session_id}/files/{file_id}  query=offset  body=-  ok=200=object
 GET /api/v3/client/update-policy  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
@@ -346,7 +348,7 @@ POST /api/v3/agents/stop-all  query=-  body=StopAllRequest|null  ok=200=untyped
 POST /api/v3/agents/stop-part  query=-  body=StopPartRequest  ok=200=StopPartReply
 POST /api/v3/agents/subtasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/tasks  query=-  body=TaskCreateRequest  ok=200=untyped
-POST /api/v3/agents/tasks/attachments  query=-  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped
+POST /api/v3/agents/tasks/attachments  query=any_type  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped
 POST /api/v3/agents/tasks/{task_id}/approve  query=-  body=TaskApproveRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/follow-up  query=-  body=FollowUpRequest  ok=202=FollowUpResponse
@@ -370,7 +372,7 @@ POST /api/v3/chat  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/chat/plan-feedback  query=-  body=aura_core__api__v3__build_router___locals___PlanFeedbackRequest  ok=200=untyped
 POST /api/v3/chat/runs/{run_id}/stop  query=-  body=-  ok=200=object
 POST /api/v3/chat/stream  query=-  body=ChatRequest  ok=200=untyped
-POST /api/v3/chats/{session_id}/files  query=-  body=Body_attach_chat_file_api_v3_chats__session_id__files_post  ok=201=object
+POST /api/v3/chats/{session_id}/files  query=any_type  body=Body_attach_chat_file_api_v3_chats__session_id__files_post  ok=201=object
 POST /api/v3/chats/{session_id}/files/{file_id}/knowledge  query=-  body=-  ok=200=object
 POST /api/v3/cloud/sessions  query=-  body=aura_core__api__cloud_sessions__register_cloud_session_ops___locals___CreateRequest  ok=200=object
 POST /api/v3/cloud/sessions/{session_id}/approvals/{approval_id}/reject  query=-  body=-  ok=200=object
@@ -389,7 +391,7 @@ POST /api/v3/feedback  query=-  body=FeedbackRequest  ok=200=untyped
 POST /api/v3/files/{file_id}/report  query=-  body=ReportRequest  ok=202=ReportReceipt
 POST /api/v3/host/folders/git-init  query=-  body=GitInitRequest  ok=200=untyped
 POST /api/v3/knowledge/documents  query=-  body=IngestRequest  ok=200=untyped
-POST /api/v3/knowledge/documents/upload  query=-  body=Body_upload_document_api_v3_knowledge_documents_upload_post  ok=200=untyped
+POST /api/v3/knowledge/documents/upload  query=any_type  body=Body_upload_document_api_v3_knowledge_documents_upload_post  ok=200=untyped
 POST /api/v3/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=200=untyped
 POST /api/v3/knowledge/search  query=-  body=SearchRequest  ok=200=untyped
 POST /api/v3/memory  query=-  body=MemoryWriteRequest  ok=200=untyped

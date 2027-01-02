@@ -2369,7 +2369,7 @@ const server = http.createServer(async (request, response) => {
       json(response, 200, { company: systemView(book, company) });
       return;
     }
-    // ADR-096: questions from the company's own apps. Its keys are kept with the companies, so the
+    // ADR-097: questions from the company's own apps. Its keys are kept with the companies, so the
     // service-keys spec, which resets its own list, never sees them.
     if (parts[1] === "ask" && parts.length === 2 && method === "GET") {
       json(response, 200, { used: 14, allowed: 100, per_person: 20, resets_at: "2027-01-03T00:00:00+02:00",

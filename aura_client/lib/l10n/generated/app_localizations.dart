@@ -9228,6 +9228,12 @@ abstract class AppLocalizations {
   /// **'Attach files'**
   String get newProjectAttach;
 
+  /// New project page; under the files heading, on a server that takes any type.
+  ///
+  /// In en, this message translates to:
+  /// **'Any file, up to {megabytes} MB each. AURA reads what it can and lists the rest by name.'**
+  String newProjectAttachAny(int megabytes);
+
   /// New project: what attaching does
   ///
   /// In en, this message translates to:
@@ -19263,6 +19269,402 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only the changes are kept while the workspace is asleep. Ask AURA to open the file to see all of it.'**
   String get engineerFileFullSaved;
+
+  /// A file's type on its card. 'code' is the server's type code; 'label' is its English name, for a type with no words here
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, pdf{PDF} docx{Word} doc{Word 97} odt{OpenDocument text} rtf{RTF} pages{Apple Pages} xlsx{Excel} xls{Excel 97} xlsb{Excel binary} ods{OpenDocument sheet} numbers{Apple Numbers} csv{CSV} pptx{PowerPoint} ppt{PowerPoint 97} odp{OpenDocument slides} key{Apple Keynote} ole{older Office file} office_locked{Office file with a password} text{text} html{web page} ipynb{notebook} eml{email} msg{Outlook email} pst{Outlook mailbox} epub{e-book} mobi{Kindle book} picture{picture} heic{photo} image{picture} recording{recording} video{video} zip{ZIP} rar{RAR} sevenzip{7-Zip} tar{TAR} gz{GZ} psd{Photoshop design} fig{Figma design} sketch{Sketch design} ai{Illustrator design} dwg{AutoCAD drawing} model{3D model} sqlite{SQLite database} access{Access database} parquet{Parquet data} exe{Windows program} elf{Linux program} macho{Mac program} apk{Android app} ipa{iPhone app} font{font} empty{empty file} binary{unknown file} other{{label}}}'**
+  String fileTypeName(String code, String label);
+
+  /// A file's size in megabytes
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MB'**
+  String fileSizeMb(String size);
+
+  /// A file's size in kilobytes
+  ///
+  /// In en, this message translates to:
+  /// **'{size} KB'**
+  String fileSizeKb(String size);
+
+  /// A very small file's size
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 byte} other{{count} bytes}}'**
+  String fileSizeBytes(int count);
+
+  /// Beside a file's type: how many pages it has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String fileCountPages(int count);
+
+  /// Beside a file's type: how many slides it has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 slide} other{{count} slides}}'**
+  String fileCountSlides(int count);
+
+  /// Beside a file's type: how many sheets it has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sheet} other{{count} sheets}}'**
+  String fileCountSheets(int count);
+
+  /// An archive's card: how many files are in it
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String fileCountFiles(int count);
+
+  /// An email's card: how many files came with it
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 attachment} other{{count} attachments}}'**
+  String fileCountAttachments(int count);
+
+  /// A recording's or video's card: its length
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String fileCountMinutes(int count);
+
+  /// A file's card: all of it was read
+  ///
+  /// In en, this message translates to:
+  /// **'Read in full'**
+  String get fileReadInFull;
+
+  /// A sheet's card: every row was read and its number columns were added up
+  ///
+  /// In en, this message translates to:
+  /// **'Read in full, totals worked out'**
+  String get fileReadWithTotals;
+
+  /// A film's card: its sound was written out and some pictures from it were read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Sound and 1 picture read} other{Sound and {count} pictures read}}'**
+  String fileFilmRead(int count);
+
+  /// A file is in, and reading it takes a while
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is reading it now. It joins your library when that\'s done.'**
+  String get libraryUploadReading;
+
+  /// A picture's card: the words in it were read
+  ///
+  /// In en, this message translates to:
+  /// **'Words read'**
+  String get fileWordsRead;
+
+  /// A file's card: some of it was not read
+  ///
+  /// In en, this message translates to:
+  /// **'Partly read'**
+  String get filePartlyRead;
+
+  /// A file's card: some pages were not read
+  ///
+  /// In en, this message translates to:
+  /// **'{read} of {total} pages read'**
+  String filePagesRead(int read, int total);
+
+  /// An archive's or email's card: files inside that were read, and those known only by name
+  ///
+  /// In en, this message translates to:
+  /// **'{read} read, {byName} by name only'**
+  String fileMembersRead(int read, int byName);
+
+  /// A recording's card: only its start was listened to
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{First minute listened to} other{First {count} minutes listened to}}'**
+  String fileMinutesRead(int count);
+
+  /// A file's card: AURA knows the file is there but can't read it
+  ///
+  /// In en, this message translates to:
+  /// **'Name and details only'**
+  String get fileNameOnly;
+
+  /// A file's card: it can't be read without its password
+  ///
+  /// In en, this message translates to:
+  /// **'Locked with a password'**
+  String get fileLocked;
+
+  /// A file's card: there is nothing in it
+  ///
+  /// In en, this message translates to:
+  /// **'Empty file'**
+  String get fileEmpty;
+
+  /// A file's card: it could not be opened
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged or not complete'**
+  String get fileDamaged;
+
+  /// A program's card
+  ///
+  /// In en, this message translates to:
+  /// **'AURA never opens programs'**
+  String get fileProgram;
+
+  /// Warning on a program whose name says it is another kind of file, like Invoice.pdf
+  ///
+  /// In en, this message translates to:
+  /// **'Not a {type}. AURA never opens programs'**
+  String fileDisguisedProgram(String type);
+
+  /// A recording's card: the day's listening allowance is used, so it is kept by name
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s listening time is used up'**
+  String get fileAllowanceUsed;
+
+  /// A file's card: reading stopped before the end
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t finish reading it. Attach it again'**
+  String get fileReadFailed;
+
+  /// A file's card while it is being read
+  ///
+  /// In en, this message translates to:
+  /// **'Reading…'**
+  String get fileReading;
+
+  /// A file's card while a long scan is being read
+  ///
+  /// In en, this message translates to:
+  /// **'Read {done} of {total} pages…'**
+  String fileReadingPages(int done, int total);
+
+  /// A file's card while a recording is being listened to
+  ///
+  /// In en, this message translates to:
+  /// **'Listened to {done} of {total} min…'**
+  String fileListening(int done, int total);
+
+  /// Under a long sheet that is read in parts: the totals still count every row
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Totals cover its one row} other{Totals cover all {count} rows}}'**
+  String fileTotalsCover(int count);
+
+  /// When a file was added
+  ///
+  /// In en, this message translates to:
+  /// **'Today, {time}'**
+  String fileAddedToday(String time);
+
+  /// How to have a locked file read
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a copy without a password.'**
+  String get fileAdvicePassword;
+
+  /// How to have a Figma design read
+  ///
+  /// In en, this message translates to:
+  /// **'In Figma, export it as PDF or PNG, then attach that.'**
+  String get fileAdviceFigma;
+
+  /// How to have an older document read
+  ///
+  /// In en, this message translates to:
+  /// **'Save it as a Word file (.docx), then attach that.'**
+  String get fileAdviceWord;
+
+  /// How to have an older sheet read
+  ///
+  /// In en, this message translates to:
+  /// **'Save it as an Excel file (.xlsx), then attach that.'**
+  String get fileAdviceExcel;
+
+  /// How to have an older presentation read
+  ///
+  /// In en, this message translates to:
+  /// **'Save it as a PowerPoint file (.pptx), then attach that.'**
+  String get fileAdviceSlides;
+
+  /// How to have an iPhone photo read
+  ///
+  /// In en, this message translates to:
+  /// **'Send it as JPEG, then attach that.'**
+  String get fileAdviceJpeg;
+
+  /// How to have a RAR or 7Z archive read
+  ///
+  /// In en, this message translates to:
+  /// **'Pack the files as ZIP, then attach that.'**
+  String get fileAdviceZip;
+
+  /// How to have a design or a 3D model read
+  ///
+  /// In en, this message translates to:
+  /// **'Export it as PDF or PNG, then attach that.'**
+  String get fileAdvicePdfOrPng;
+
+  /// How to have a database read
+  ///
+  /// In en, this message translates to:
+  /// **'Export the table you need as CSV, then attach that.'**
+  String get fileAdviceCsv;
+
+  /// How to have another kind of file read
+  ///
+  /// In en, this message translates to:
+  /// **'Save it as PDF or text, then attach that.'**
+  String get fileAdvicePdf;
+
+  /// + sheet: any kind of file can be attached
+  ///
+  /// In en, this message translates to:
+  /// **'Any file, up to {size} MB. Photos, recordings, videos, ZIPs and old Office files too.'**
+  String chatAddAnyFile(int size);
+
+  /// + sheet, on a server that can't read recordings and older files yet
+  ///
+  /// In en, this message translates to:
+  /// **'Any file, up to {size} MB. What AURA can\'t read, it keeps by name.'**
+  String chatAddAnyFileByName(int size);
+
+  /// Files sheet: what is kept and for how long
+  ///
+  /// In en, this message translates to:
+  /// **'AURA keeps what it read, not the file. Files stay until you remove them or delete this chat.'**
+  String get chatFilesKeptNote;
+
+  /// Files sheet: a long file goes into each answer in parts
+  ///
+  /// In en, this message translates to:
+  /// **'Read in parts'**
+  String get chatFilePartsShort;
+
+  /// Files sheet: a row opens what was read from that file
+  ///
+  /// In en, this message translates to:
+  /// **'See what AURA read from {name}'**
+  String chatFileOpen(String name);
+
+  /// Under an answer: a file that was still being read
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is still being read, so this answer is without it.'**
+  String chatTurnFileReading(String name);
+
+  /// Title of the page showing the text AURA got out of a file
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA read'**
+  String get fileReadTitle;
+
+  /// What AURA read page, for a file it can't read
+  ///
+  /// In en, this message translates to:
+  /// **'AURA knows that this file is here, but it can\'t read what\'s in it.'**
+  String get fileReadNothing;
+
+  /// What AURA read page, for a program whose name says it is another kind of file
+  ///
+  /// In en, this message translates to:
+  /// **'This is a program, not a {type}. Don\'t open it unless you trust who sent it.'**
+  String fileReadProgramWarning(String type);
+
+  /// What AURA read page, while the file is being read
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is still reading this file. What it reads shows here when it\'s done.'**
+  String get fileReadStill;
+
+  /// What AURA read page: row with the file's type
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get fileReadType;
+
+  /// What AURA read page: row with the file's size
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get fileReadSize;
+
+  /// What AURA read page: row with when the file was added
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get fileReadAdded;
+
+  /// What AURA read page: row with what to do so AURA can read the file
+  ///
+  /// In en, this message translates to:
+  /// **'To have it read'**
+  String get fileReadAdvice;
+
+  /// What AURA read page: heading over the files of an archive or email
+  ///
+  /// In en, this message translates to:
+  /// **'Files inside'**
+  String get fileReadInside;
+
+  /// What AURA read page: loads the next part of the text
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get fileReadMore;
+
+  /// What AURA read page, under a recording's text
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can mishear names and numbers, and it can\'t tell who is speaking.'**
+  String get fileReadSpeechNote;
+
+  /// What AURA read page, under text read from a picture
+  ///
+  /// In en, this message translates to:
+  /// **'Words read from a picture can have mistakes.'**
+  String get fileReadScanNote;
+
+  /// Add a document sheet: any kind of file can be added
+  ///
+  /// In en, this message translates to:
+  /// **'Any file, up to {size} MB. AURA reads your documents when it answers you, in every chat.'**
+  String libraryAddIntroAny(int size);
+
+  /// Add a document sheet: pick one or more files
+  ///
+  /// In en, this message translates to:
+  /// **'Upload files'**
+  String get libraryAddFiles;
+
+  /// Add a document sheet: a picked file that has not been sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get libraryUploadWaiting;
+
+  /// Add a document sheet: a file that is in the Library now
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get libraryUploadSent;
+
+  /// Add a document sheet: closes it after the files were sent
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get libraryUploadsDone;
+
+  /// New build: an archive where some files are known only by name
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Partly read: 1 by name only} other{Partly read: {count} by name only}}'**
+  String attachPartlyByName(int count);
 }
 
 class _AppLocalizationsDelegate

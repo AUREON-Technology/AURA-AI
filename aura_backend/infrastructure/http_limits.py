@@ -7,6 +7,7 @@ without importing the unused legacy application.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Dict, List
 
@@ -113,6 +114,10 @@ class PayloadSizeLimitMiddleware:
     ``route_limits`` maps a path prefix to its own ceiling, for the routes whose real payloads are
     larger than the default (document upload is bounded by ``knowledge.max_document_bytes``, which
     a single global 5MB cap used to undercut).
+
+    ``path_limits`` does the same for one exact path whose middle varies: a ``*`` stands for one
+    segment (``/api/v3/chats/*/files``). It is asked first, and matches the whole path, so the routes
+    under it keep the default.
     """
 
     def __init__(
@@ -120,12 +125,20 @@ class PayloadSizeLimitMiddleware:
         app,
         max_bytes: int = 5 * 1024 * 1024,
         route_limits: Dict[str, int] | None = None,
+        path_limits: Dict[str, int] | None = None,
     ) -> None:
         self.app = app
         self.max_bytes = max_bytes
         self.route_limits = dict(route_limits or {})
+        self.path_limits = [
+            (re.compile("[^/]+".join(re.escape(part) for part in pattern.split("*")) + "/?"), limit)
+            for pattern, limit in (path_limits or {}).items()
+        ]
 
     def _limit_for(self, path: str) -> int:
+        for pattern, limit in self.path_limits:
+            if pattern.fullmatch(path):
+                return limit
         for prefix, limit in self.route_limits.items():
             if path.startswith(prefix):
                 return limit

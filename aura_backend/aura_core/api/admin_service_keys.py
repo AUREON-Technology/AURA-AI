@@ -56,7 +56,7 @@ def register_service_key_ops(
     async def issue_service_key(payload: IssueRequest, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         for company in filter(None, map(ask_route_company, payload.routes or ())):
-            # A key for a company's own apps names a company that exists (ADR-096).
+            # A key for a company's own apps names a company that exists (ADR-097).
             registry = getattr(container, "companies", None)
             if registry is None:
                 raise NotFoundError("company not found", details={"company": company})

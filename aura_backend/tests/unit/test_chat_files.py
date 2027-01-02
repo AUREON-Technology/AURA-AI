@@ -69,6 +69,34 @@ class TestFit:
         assert ids.index(f"chat-file-{files[0].id[:12]}-h") < ids.index(f"chat-file-{files[1].id[:12]}-h")
 
 
+    def test_a_file_known_by_name_only_says_so_and_takes_no_room(self) -> None:
+        logo = replace(_file(1, ""), name="Logo.fig", status="unreadable", bytes=6 * 1024 * 1024,
+                       details={"label": "Figma design", "reason": "unsupported"})
+        fitted = fit_chat_files([logo, _file(2, "alpha " * 20)], query="", budget_chars=6000)
+        header = fitted.entries[0][2]
+        assert "Logo.fig (Figma design, 6.0 MB)" in header and "Never guess" in header
+        assert fitted.reports[0].as_dict()["reason"] == "name_only"
+        assert fitted.reports[0].mode == MODE_LEFT_OUT and fitted.reports[1].mode == MODE_WHOLE
+        assert "reason" not in fitted.reports[1].as_dict()
+
+    def test_a_disguised_program_is_called_out_to_the_model(self) -> None:
+        file = replace(_file(1, ""), name="Invoice.pdf",
+                       details={"label": "Windows program", "reason": "program", "claimed": "pdf"})
+        header = fit_chat_files([file], query="", budget_chars=6000).entries[0][2]
+        assert "never opened" in header and "warn the person" in header
+
+    def test_a_file_still_being_read_is_named_as_missing(self) -> None:
+        fitted = fit_chat_files([replace(_file(1, ""), state="reading")], query="", budget_chars=6000)
+        assert "still being read" in fitted.entries[0][2] and fitted.reports[0].reason == "reading"
+
+    def test_a_tables_totals_always_reach_the_answer(self) -> None:
+        totals = "Table: 9,000 rows, 3 columns.\n" + "- amount: total 1,234,567 " * 40
+        big = replace(_file(1, totals + "\n\n" + "row,1,2\n" * 9000), details={"summary_chars": len(totals)})
+        fitted = fit_chat_files([big], query="nothing that matches", budget_chars=4000)
+        outline = next(text for entry, _, text in fitted.entries if entry.endswith("-p0"))
+        assert outline.count("1,234,567") == 40
+
+
 class TestStore:
     async def test_files_are_scoped_to_their_owner_and_chat(self) -> None:
         store = InMemoryChatFileStore()
@@ -151,6 +179,37 @@ class TestRoutes:
                                   files={"file": ("tool.exe", b"MZ\x00\x01\x02\x03" * 10, "application/octet-stream")})
         assert refused.status_code == 422
         assert refused.json()["details"]["reason"] == "chat_file_unreadable"
+
+    def test_it_is_kept_by_name_for_an_app_that_can_show_that(self, enabled) -> None:
+        """ADR-095: any file can be attached, and AURA is told that the name is all there is."""
+        with _client(enabled) as client:
+            made = client.post("/api/v3/chats/chat-1/files", params={"any_type": "true"},
+                               files={"file": ("Invoice.pdf", b"MZ\x00\x01\x02\x03" * 10, "application/pdf")})
+            assert made.status_code == 201, made.text
+            file = made.json()["file"]
+            saved = client.post(f"/api/v3/chats/chat-1/files/{file['id']}/knowledge")
+        assert (file["status"], file["state"], file["chars"]) == ("unreadable", "ready", 0)
+        assert file["details"]["reason"] == "program" and file["details"]["claimed"] == "pdf"
+        assert file["mode"] == MODE_LEFT_OUT
+        assert saved.status_code == 422, "there is nothing in it to save"
+
+    def test_what_was_read_can_be_checked_a_page_at_a_time(self, enabled, monkeypatch) -> None:
+        monkeypatch.setattr("aura_core.api.chat_files.TEXT_PAGE_CHARS", 10)
+        with _client(enabled, "ana") as client:
+            made = client.post("/api/v3/chats/chat-1/files", files={"file": ("a.txt", b"0123456789abcde", "text/plain")})
+            path = f"/api/v3/chats/chat-1/files/{made.json()['file']['id']}"
+            first = client.get(path).json()
+            rest = client.get(path, params={"offset": first["next_offset"]}).json()
+            wrong_chat = client.get(path.replace("chat-1", "chat-2"))
+        assert first["text"] + rest["text"] == "0123456789abcde" and rest["next_offset"] is None
+        assert first["file"]["name"] == "a.txt" and wrong_chat.status_code == 404
+        with _client(enabled, "bo") as client:
+            assert client.get(path).status_code == 404
+
+    def test_the_app_is_told_any_type_is_accepted(self, enabled) -> None:
+        with _client(enabled) as client:
+            caps = client.get("/api/v3/capabilities").json()
+        assert caps["chat_files"]["any_type"] and caps["knowledge"]["any_type"] and caps["agent_tasks"]["any_type"]
 
     def test_over_the_size_limit_is_413(self, enabled) -> None:
         object.__setattr__(enabled.settings.chat_files, "max_file_bytes", 2048)

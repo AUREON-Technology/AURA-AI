@@ -1,4 +1,4 @@
-"""Asking a company's live tools from that company's own apps (ADR-096).
+"""Asking a company's live tools from that company's own apps (ADR-097).
 
 ``POST /blueprint/{company}/ask`` takes one question and answers 202 at once; ``GET .../ask/{id}``
 gives its state and, once there, the answer. Both are for a **service key only**, and only for the

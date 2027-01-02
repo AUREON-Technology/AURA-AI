@@ -3,6 +3,7 @@
 **Status:** Accepted 2026-12-20 (owner said "Build with my picks" on the plan in
 `docs/plans/chat-files_plan.md`). Built and TESTED locally (`tests/unit/test_chat_files.py`);
 not deployed. Off by default (`AURA_CHAT_FILES_ENABLED=false`). ·
+**Amended by:** [ADR-095](095-one-reader-for-every-file.md) (any file can be attached; one AURA cannot read is kept by its name) ·
 **Reads with:** AR-5 / ADR-029 (caller context), ADR-031 (images), ADR-064/066/068 (project
 attachments and their reader), ADR-080 (no object storage), KAN-112 (private context skipped)
 

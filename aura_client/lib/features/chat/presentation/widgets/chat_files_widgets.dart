@@ -1,6 +1,6 @@
 // Files attached to one chat and kept in its context (ADR-082): the + menu's "Attach file", the
 // chips while a file is read, the header button with the count, and the "Files in this chat"
-// sheet (how each file reaches an answer, remove, also save to Knowledge).
+// sheet (how much of each file was read, remove). A row opens what AURA read from that file.
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -8,8 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/files/file_words.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+import 'chat_file_read_page.dart';
 
 /// Picks any files and attaches them to [chatId], one after another, saying why any could not be
 /// attached. [pickFiles] is a seam for tests.
@@ -159,6 +162,7 @@ class ChatFilesSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final listing = ref.watch(chatFilesProvider(conversationId)).value ?? ChatFilesListing.empty;
+    final caps = ref.watch(chatFilesCapabilitiesProvider).value ?? ChatFilesCapabilities.off;
     final textTheme = Theme.of(context).textTheme;
     return SafeArea(
       child: Padding(
@@ -198,7 +202,11 @@ class ChatFilesSheet extends ConsumerWidget {
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  for (final file in listing.files) _ChatFileRow(conversationId: conversationId, file: file),
+                  for (final file in listing.files)
+                    // A server from before ADR-095 has nothing more to show about a file.
+                    caps.anyType && file.details.isKnown
+                        ? _AnyFileRow(conversationId: conversationId, file: file)
+                        : _ChatFileRow(conversationId: conversationId, file: file),
                 ],
               ),
             ),
@@ -209,7 +217,7 @@ class ChatFilesSheet extends ConsumerWidget {
                 Icon(Icons.lock_outline, size: 16, color: palette.textSecondary),
                 const SizedBox(width: AuraSpacing.sm),
                 Expanded(
-                  child: Text(l10n.chatFilesPrivacyNote,
+                  child: Text(caps.anyType ? l10n.chatFilesKeptNote : l10n.chatFilesPrivacyNote,
                       style: textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
                 ),
               ],
@@ -231,6 +239,129 @@ class ChatFilesSheet extends ConsumerWidget {
   }
 }
 
+/// How one file's card reads: the state line and its color.
+@visibleForTesting
+FileState chatFileState(AppLocalizations l10n, ChatFile file) {
+  final read = fileReadState(l10n, file.status, file.details, state: file.state);
+  if (file.isReading || file.isNameOnly) return read;
+  if (file.mode == ChatFileMode.leftOut) return (text: l10n.chatFileModeLeftOut, tone: FileTone.warning);
+  // Read whole, but too long for one answer: what matters next is that the totals still hold.
+  if (file.mode == ChatFileMode.parts && read.tone == FileTone.good) {
+    final totals = file.details.totals > 0 ? '. ${l10n.fileTotalsCover(file.details.rows)}' : '';
+    return (text: '${l10n.chatFilePartsShort}$totals', tone: FileTone.partial);
+  }
+  return read;
+}
+
+/// A file of any type: its real type, one plain line on what AURA got from it, and a tap to see it.
+class _AnyFileRow extends ConsumerWidget {
+  const _AnyFileRow({required this.conversationId, required this.file});
+
+  final String conversationId;
+  final ChatFile file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final state = chatFileState(l10n, file);
+    final color = fileToneColor(palette, state.tone);
+    return Row(
+      key: ValueKey('chat-file-${file.id}'),
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            hint: l10n.chatFileOpen(file.name),
+            child: InkWell(
+              key: ValueKey('chat-file-open-${file.id}'),
+              borderRadius: BorderRadius.circular(AuraRadius.sm),
+              onTap: () => openChatFileRead(context, conversationId, file),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+                child: Row(
+                  children: [
+                    Icon(fileIcon(file.details),
+                        color: state.tone == FileTone.warning ? palette.danger : palette.brandOnSurfaceText),
+                    const SizedBox(width: AuraSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(file.name, style: textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+                          Text([fileSize(l10n, file.bytes), fileTypeLine(l10n, file.details)].join(' · '),
+                              style: textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+                          Text(state.text, style: textTheme.bodySmall?.copyWith(color: color)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        _RemoveFileButton(conversationId: conversationId, file: file),
+      ],
+    );
+  }
+}
+
+class _RemoveFileButton extends ConsumerWidget {
+  const _RemoveFileButton({required this.conversationId, required this.file});
+
+  final String conversationId;
+  final ChatFile file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return IconButton(
+      tooltip: l10n.chatFileRemove(file.name),
+      icon: const Icon(Icons.delete_outline),
+      onPressed: () async {
+        final ok = await ref.read(chatFilesProvider(conversationId).notifier).remove(file.id);
+        if (!ok && context.mounted) {
+          AuraSnackbar.show(context, message: l10n.chatFileRemoveFailed(file.name), kind: AuraSnackbarKind.error);
+        }
+      },
+    );
+  }
+}
+
+/// The switch that also saves a file's text to Knowledge.
+class ChatFileKnowledgeSwitch extends ConsumerWidget {
+  const ChatFileKnowledgeSwitch({super.key, required this.conversationId, required this.file});
+
+  final String conversationId;
+  final ChatFile file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return SwitchListTile.adaptive(
+      key: ValueKey('chat-file-knowledge-${file.id}'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      title: Text(file.inKnowledge ? l10n.chatFileSavedToKnowledge : l10n.chatFileAlsoKnowledge,
+          style: Theme.of(context).textTheme.bodyMedium),
+      value: file.inKnowledge,
+      // Saved once, it stays in Knowledge: removing it is done from Knowledge itself.
+      onChanged: file.inKnowledge
+          ? null
+          : (_) async {
+              final ok = await ref.read(chatFilesProvider(conversationId).notifier).saveToKnowledge(file.id);
+              if (!ok && context.mounted) {
+                AuraSnackbar.show(context,
+                    message: l10n.chatFileKnowledgeFailed(file.name), kind: AuraSnackbarKind.error);
+              }
+            },
+    );
+  }
+}
+
+/// A file on a server from before ADR-095: its size, and how it reaches an answer.
 class _ChatFileRow extends ConsumerWidget {
   const _ChatFileRow({required this.conversationId, required this.file});
 
@@ -248,7 +379,6 @@ class _ChatFileRow extends ConsumerWidget {
       ChatFileMode.leftOut => (l10n.chatFileModeLeftOut, palette.danger),
       ChatFileMode.unknown => ('', palette.textSecondary),
     };
-    final notifier = ref.read(chatFilesProvider(conversationId).notifier);
     return Padding(
       key: ValueKey('chat-file-${file.id}'),
       padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
@@ -265,55 +395,22 @@ class _ChatFileRow extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(file.name, style: textTheme.titleSmall, overflow: TextOverflow.ellipsis),
-                    Text(_size(file.bytes), style: textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
+                    Text(fileSize(l10n, file.bytes), style: textTheme.bodySmall?.copyWith(color: palette.textSecondary)),
                     if (how.isNotEmpty) Text(how, style: textTheme.bodySmall?.copyWith(color: color)),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: l10n.chatFileRemove(file.name),
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  final ok = await notifier.remove(file.id);
-                  if (!ok && context.mounted) {
-                    AuraSnackbar.show(context,
-                        message: l10n.chatFileRemoveFailed(file.name), kind: AuraSnackbarKind.error);
-                  }
-                },
-              ),
+              _RemoveFileButton(conversationId: conversationId, file: file),
             ],
           ),
           if (!file.isImageDescription)
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 40),
-              child: SwitchListTile.adaptive(
-                key: ValueKey('chat-file-knowledge-${file.id}'),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(file.inKnowledge ? l10n.chatFileSavedToKnowledge : l10n.chatFileAlsoKnowledge,
-                    style: textTheme.bodyMedium),
-                value: file.inKnowledge,
-                // Saved once, it stays in Knowledge: removing it is done from Knowledge itself.
-                onChanged: file.inKnowledge
-                    ? null
-                    : (_) async {
-                        final ok = await notifier.saveToKnowledge(file.id);
-                        if (!ok && context.mounted) {
-                          AuraSnackbar.show(context,
-                              message: l10n.chatFileKnowledgeFailed(file.name), kind: AuraSnackbarKind.error);
-                        }
-                      },
-              ),
+              child: ChatFileKnowledgeSwitch(conversationId: conversationId, file: file),
             ),
         ],
       ),
     );
-  }
-
-  static String _size(int bytes) {
-    if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    if (bytes >= 1024) return '${(bytes / 1024).round()} KB';
-    return '$bytes B';
   }
 }
 
@@ -322,6 +419,7 @@ class _ChatFileRow extends ConsumerWidget {
 String? chatFilesNote(AppLocalizations l10n, TurnMeta meta) {
   if (meta.chatFiles.isEmpty) return null;
   if (meta.degradedReasons.contains('chat_files_skipped')) return l10n.chatTurnFilesSkipped;
+  if (meta.chatFiles.every((f) => f.reason.isNotEmpty)) return null;
   final used = meta.chatFiles.where((f) => f.mode != ChatFileMode.leftOut).length;
   final parts = meta.chatFiles.any((f) => f.mode == ChatFileMode.parts);
   if (used == 0) return l10n.chatTurnFilesNoRoom;

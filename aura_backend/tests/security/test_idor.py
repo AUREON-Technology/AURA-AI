@@ -207,6 +207,8 @@ COVERED = {
         "TestChatFiles::test_bob_attaching_to_the_same_chat_key_never_reaches_alices_files",
     ("GET", "/api/v3/chats/{session_id}/files"):
         "TestChatFiles::test_bob_cannot_list_alices_chat_files",
+    ("GET", "/api/v3/chats/{session_id}/files/{file_id}"):
+        "TestChatFiles::test_bob_cannot_read_alices_chat_file",
     ("DELETE", "/api/v3/chats/{session_id}/files/{file_id}"):
         "TestChatFiles::test_bob_cannot_remove_alices_chat_file",
     ("POST", "/api/v3/chats/{session_id}/files/{file_id}/knowledge"):
@@ -228,7 +230,7 @@ COVERED = {
                             ("GET", "/api/v3/blueprint/{company}/tools"),
                             ("POST", "/api/v3/blueprint/{company}/chat"),
                             ("POST", "/api/v3/blueprint/{company}/chat/stream"))},
-    # Asked with a company's service key (ADR-096): another company's key gets 403, another person's code 404.
+    # Asked with a company's service key (ADR-097): another company's key gets 403, another person's code 404.
     ("POST", "/api/v3/blueprint/{company}/ask"):
         "tests/unit/test_company_ask.py::TestWhoMayAsk::test_a_key_asks_about_its_own_company_only_and_reaches_nothing_else",
     ("GET", "/api/v3/blueprint/{company}/ask/{question_id}"):
@@ -245,6 +247,8 @@ COVERED = {
         "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("GET", "/api/v3/agents/tasks/{task_id}"):
         "TestAgentTasks::test_bob_cannot_read_alices_task",
+    ("GET", "/api/v3/agents/tasks/attachments/{attachment_id}"):
+        "TestAgentTasks::test_bob_cannot_read_alices_attachment",
     ("POST", "/api/v3/agents/tasks/{task_id}/cancel"):
         "TestAgentTasks::test_bob_cannot_cancel_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/approve"):
@@ -789,6 +793,14 @@ class TestAgentTasks:
         )
         assert response.status_code == 202, response.text
         return response.json()["task"]["id"]
+
+    def test_bob_cannot_read_alices_attachment(self, client) -> None:
+        made = client.post("/api/v3/agents/tasks/attachments?any_type=true", headers={**AUTH_A, "Idempotency-Key": "att-1"},
+                           files={"file": ("plan.txt", b"alice private PELICAN-7731", "text/plain")})
+        assert made.status_code == 201, made.text
+        path = f"/api/v3/agents/tasks/attachments/{made.json()['attachment']['id']}"
+        assert client.get(path, headers=AUTH_A).json()["attachment"]["name"] == "plan.txt"
+        assert client.get(path, headers=AUTH_B).status_code == 404
 
     def test_bob_cannot_read_alices_task(self, client) -> None:
         task_id = self._alice_task(client)
@@ -1782,6 +1794,12 @@ class TestChatFiles:
     def test_bob_cannot_list_alices_chat_files(self, container, client) -> None:
         self._alice_file(container, client)
         assert client.get("/api/v3/chats/shared-key/files", headers=AUTH_B).json()["files"] == []
+
+    def test_bob_cannot_read_alices_chat_file(self, container, client) -> None:
+        file_id = self._alice_file(container, client)
+        response = client.get(f"/api/v3/chats/shared-key/files/{file_id}", headers=AUTH_B)
+        assert response.status_code == 404 and "PELICAN" not in response.text
+        assert "PELICAN" in client.get(f"/api/v3/chats/shared-key/files/{file_id}", headers=AUTH_A).json()["text"]
 
     def test_bob_cannot_remove_alices_chat_file(self, container, client) -> None:
         file_id = self._alice_file(container, client)

@@ -1,0 +1,38 @@
+# The file reader service (ADR-096): opens the files people add to AURA, away from the server that
+# answers their chats. Built from aura_backend/, because it reads with the gateway's own module
+# (aura_core/tasks/intake.py) and only adds the programs.
+#
+#     docker build -f Dockerfile.reader -t aura-file-reader .
+#
+# It starts as root for one reason: each file is opened by a process under a user id of its own, so
+# one file's process can reach neither another's folder nor this service. Nothing a person sent is
+# opened as root, and no key but the shared secret belongs in its environment.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app
+WORKDIR /app
+
+# tini: LibreOffice and ffmpeg leave children behind when they are stopped, and someone has to
+# collect them.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tini ffmpeg libarchive13t64 libgomp1 \
+        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
+        tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-reader.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements-reader.lock
+
+# The speech model is part of the image, at one commit: the processes that use it have no network.
+ARG WHISPER_REVISION=536b0662742c02347bc0e980a01041f333bce120
+RUN python -c "import sys; from faster_whisper.utils import download_model; \
+download_model('small', output_dir='/opt/whisper-small', revision=sys.argv[1])" "$WHISPER_REVISION" \
+    && chmod -R a+rX /opt/whisper-small
+ENV READER_WHISPER_MODEL=/opt/whisper-small
+
+COPY aura_core ./aura_core
+COPY aura_file_reader ./aura_file_reader
+
+EXPOSE 8080
+ENTRYPOINT ["tini", "--"]
+CMD ["python", "-m", "aura_file_reader"]

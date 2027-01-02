@@ -326,7 +326,7 @@ def refuse_unrestricted(context: ToolContext, name: str) -> None:
 
 def scoped_template(context: ToolContext, template: ReadTemplate, project_id: str, name: str) -> ReadTemplate:
     """The read this turn may run: ``template`` itself, or cut to the scope of a question asked from
-    the company's own app (ADR-096). The kernel already leaves out the tools that scope closes; this is
+    the company's own app (ADR-097). The kernel already leaves out the tools that scope closes; this is
     the check that does not trust that."""
     scope = (getattr(context, "metadata", None) or {}).get(COMPANY_SCOPE_KEY)
     if scope is None:
@@ -454,7 +454,7 @@ class ProjectKnowledgeTool:
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
         refuse_unrestricted(context, self._spec.name)
         if (getattr(context, "metadata", None) or {}).get(COMPANY_SCOPE_KEY) is not None:
-            # Documents carry no table, so nothing says whose role opens them (ADR-096).
+            # Documents carry no table, so nothing says whose role opens them (ADR-097).
             raise ToolExecutionError("the person asking has no access to this", tool=self._spec.name)
         limit = int(arguments.get("limit") or 5)
         try:

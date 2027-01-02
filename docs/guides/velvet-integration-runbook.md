@@ -517,7 +517,7 @@ At any step before 5: disable `velvet` (`PATCH $AURA/admin/companies/velvet` wit
 `PATCH $AURA/admin/companies/p0` and `{"state": "active"}`; it comes back as `legacy`. Rolling back a single blueprint inside one company is still
 `POST $C/blueprints/rollback`; it never touches another company's live blueprint.
 
-### 10.5 Asking from VELVET's own apps (ADR-096)
+### 10.5 Asking from VELVET's own apps (ADR-097)
 
 **Built is not proven, and not yet deployed.** VELVET's server asks for its signed-in staff, with a key that opens this address
 and nothing else. VELVET needs a live blueprint first (§7).
@@ -542,4 +542,4 @@ curl -H "$KEY" "$ASK/<id>?person=staff-12"        # every 2 seconds until status
   minute; `503` questions cannot be counted.
 - Limits: `AURA_COMPANY_ASK_PERSON_DAILY` (20) and `AURA_COMPANY_ASK_COMPANY_DAILY` (100).
 - To stop it: *Stop* beside the key, or `POST $AURA/admin/service-keys/<key_id>/revoke`. It counts from the next request. Before
-  going back to an AURA older than ADR-096, stop these keys.
+  going back to an AURA older than ADR-097, stop these keys.

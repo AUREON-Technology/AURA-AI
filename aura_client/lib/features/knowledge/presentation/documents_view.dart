@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/files/file_words.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -138,8 +139,10 @@ class _DocumentRow extends StatelessWidget {
       if (doc.isQuarantined) l10n.libraryDocumentHeldBack,
       // A server with this off reads none of them in every chat.
       if (doc.cagPinned && (cag?.enabled ?? true)) left ? l10n.libraryDocumentTooLong : l10n.libraryDocumentAlwaysRead,
+      if (doc.file.isKnown) fileTypeLine(l10n, doc.file),
       ?added,
     ].join(' · ');
+    final read = doc.file.isKnown ? fileReadState(l10n, doc.readStatus, doc.file, state: doc.readState) : null;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, AuraSpacing.sm, AuraSpacing.xs, AuraSpacing.sm),
       child: Row(
@@ -148,7 +151,7 @@ class _DocumentRow extends StatelessWidget {
           Icon(
             doc.isQuarantined
                 ? Icons.shield_outlined
-                : (doc.cagPinned ? Icons.push_pin : Icons.description_outlined),
+                : (doc.cagPinned ? Icons.push_pin : fileIcon(doc.file)),
             color: doc.isQuarantined
                 ? palette.warning
                 : (doc.cagPinned ? palette.brandOnSurfaceText : palette.textSecondary),
@@ -160,10 +163,17 @@ class _DocumentRow extends StatelessWidget {
               children: [
                 Text(doc.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: style.titleSmall),
                 if (line.isNotEmpty) Text(line, style: style.bodySmall),
+                if (read != null)
+                  Text(
+                    read.text,
+                    key: ValueKey('library-document-read-${doc.id}'),
+                    style: style.bodySmall?.copyWith(color: fileToneColor(palette, read.tone)),
+                  ),
               ],
             ),
           ),
-          PopupMenuButton<String>(
+          // Nothing to pin or delete until it is a document.
+          if (!doc.isPending) PopupMenuButton<String>(
             key: ValueKey('library-document-menu-${doc.id}'),
             tooltip: l10n.myFilesRowActions(doc.title),
             icon: const Icon(Icons.more_vert),

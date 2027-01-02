@@ -159,7 +159,7 @@ aura_backend/aura_core/
 | [089](089-coding-workbench-and-prompt-sizes.md) | *(Proposed; built, not proven)* A coding turn's workbench: planner, file author, answer and next message read the same files; each model has its own prompt size; re-used text counts at its price | A larger prompt is affordable only when each request begins like the one before |
 | [090](090-parallel-coding-agents.md) | *(Proposed; built, not proven)* A coding task divided between agents: the agent that answers leads, each helper owns its files, a table picks its model, one task has a limit | Several agents on one project need one owner per file and one place that decides |
 | [091](091-task-reminders.md) | *(Proposed; built, not proven)* Task reminders: the server keeps the time and sends the alert, a repeating task moves on when ticked | A reminder must arrive with the app closed and on every phone |
-| [096](096-company-questions-from-its-own-apps.md) | *(Proposed; built, not proven)* A company's own apps ask its system with a key: one route, one company, the person's tables and hidden columns sent with each question | The roles live in the company's server, so it says what a person may see and AURA holds every read to it |
+| [097](097-company-questions-from-its-own-apps.md) | *(Proposed; built, not proven)* A company's own apps ask its system with a key: one route, one company, the person's tables and hidden columns sent with each question | The roles live in the company's server, so it says what a person may see and AURA holds every read to it |
 
 
 This table stops at ADR-047. ADR-039, ADR-040 and ADR-048 onwards are listed only in this directory.

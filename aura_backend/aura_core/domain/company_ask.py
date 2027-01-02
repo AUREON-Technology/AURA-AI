@@ -1,4 +1,4 @@
-"""Asking a company's live tools from that company's own apps (ADR-096).
+"""Asking a company's live tools from that company's own apps (ADR-097).
 
 A company's server calls AURA with a service key and says, for one signed-in person, which tables
 their role opens there and which columns stay hidden from them. This module holds what that means:

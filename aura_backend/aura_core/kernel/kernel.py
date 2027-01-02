@@ -480,7 +480,7 @@ class TurnRequest:
     #: How long this turn's held calls wait, when an unattended run's deadline says (ADR-087 section 6).
     hold_ttl_s: int | None = None
     unattended: bool = False
-    #: A question asked from a company's own app (ADR-096): what this one person may read there. Set
+    #: A question asked from a company's own app (ADR-097): what this one person may read there. Set
     #: only by ``adaptation/company_ask.py``. It narrows the company's tools and never adds one, and it
     #: is checked again where each read runs (``GeneratedReadTool``).
     company_scope: CompanyAskScope | None = None

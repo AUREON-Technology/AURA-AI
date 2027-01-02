@@ -1254,7 +1254,12 @@ class KnowledgeSettings:
     #: generation per ingested document, and its output is only ever a candidate that the graph
     #: pipeline validates like any other (ADR-005, "Knowledge graph").
     graph_llm_extraction: bool = False
+    #: The most text one document may hold.
     max_document_bytes: int = 8 * 1024 * 1024
+    #: The largest file ``POST /knowledge/documents/upload`` takes (owner decision 2027-01-02). Its
+    #: text is bounded apart from it. ``None``: 25 MB, or ``max_document_bytes`` where an operator
+    #: set that one, which used to bound both.
+    max_file_bytes: int | None = None
     #: Character cap applied when a chunk is *injected into the prompt*. Stored chunks stay at
     #: ``chunk_max_tokens``; this is the citation budget the model actually sees.
     prompt_chunk_max_chars: int = 280
@@ -1304,6 +1309,14 @@ class KnowledgeSettings:
     #: the local embedder (validated), because queries keep using the local vector.
     cloud_inference_model: str = "intfloat/multilingual-e5-small"
 
+    @property
+    def upload_bytes(self) -> int:
+        """The largest file the Library takes."""
+        if self.max_file_bytes is not None:
+            return self.max_file_bytes
+        default = type(self).__dataclass_fields__["max_document_bytes"].default
+        return 25 * 1024 * 1024 if self.max_document_bytes == default else self.max_document_bytes
+
     @classmethod
     def from_env(cls) -> "KnowledgeSettings":
         return cls(
@@ -1339,6 +1352,7 @@ class KnowledgeSettings:
             graph_enabled=_bool("KNOWLEDGE_GRAPH_ENABLED", True),
             graph_llm_extraction=_bool("KNOWLEDGE_GRAPH_LLM_EXTRACTION", False),
             max_document_bytes=_int("KNOWLEDGE_MAX_DOC_BYTES", 8 * 1024 * 1024, minimum=1024),
+            max_file_bytes=_int("KNOWLEDGE_MAX_FILE_BYTES", 0, minimum=0, maximum=25 * 1024 * 1024) or None,
             prompt_chunk_max_chars=_int("KNOWLEDGE_PROMPT_CHUNK_CHARS", 280, minimum=64, maximum=4000),
             ocr_enabled=_bool("KNOWLEDGE_OCR_ENABLED", True),
             ocr_lang=_env("KNOWLEDGE_OCR_LANG", "ara+eng") or "ara+eng",
@@ -2433,7 +2447,7 @@ class AdaptationSettings:
 
 @dataclass(frozen=True, slots=True)
 class CompanyAskSettings:
-    """Questions asked from a company's own apps (ADR-096). They need a service key issued for that
+    """Questions asked from a company's own apps (ADR-097). They need a service key issued for that
     company, so with no such key nothing here is reachable."""
 
     #: Questions one person may ask in a day, and everyone in the company together.
@@ -3680,6 +3694,52 @@ class VisionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class FileReaderSettings:
+    """The file reader service (ADR-096): a private server that opens the files people add, with the
+    programs older Office files, archives, pictures, recordings and film need. Off until ``url`` is
+    set; until then, and whenever it cannot be reached, this server reads what it can itself.
+
+    ``recording_s`` is how much of each recording is listened to, and ``free_daily_s`` and
+    ``paid_daily_s`` how much each person may have listened to in a UTC day (owner decision
+    2027-01-02). ``inline_wait_s`` is how long an upload waits for the answer before it says that the
+    file is still being read.
+    """
+
+    url: str = ""
+    recording_s: int = 1800
+    free_daily_s: int = 1800
+    paid_daily_s: int = 10_800
+    inline_wait_s: float = 12.0
+
+    @property
+    def secret(self) -> str:
+        """Read when it is used, never kept here (the same rule as the sandbox broker's)."""
+        return os.environ.get("AURA_FILE_READER_SECRET", "")
+
+    def problems(self) -> list[str]:
+        """Why the service cannot be used with this configuration; empty when it is off."""
+        if not self.url:
+            return []
+        out = []
+        problem = broker_url_problem(self.url)
+        if problem:
+            out.append(f"AURA_FILE_READER_URL {problem}")
+        if len(self.secret) < 32:
+            out.append("AURA_FILE_READER_SECRET must be set to the service's shared secret (at least 32 characters)")
+        return out
+
+    @classmethod
+    def from_env(cls) -> "FileReaderSettings":
+        return cls(
+            url=(_env("FILE_READER_URL", "") or "").strip(),
+            recording_s=_int("FILE_READER_RECORDING_S", 1800, minimum=60, maximum=4 * 3600),
+            free_daily_s=_int("FILE_READER_FREE_DAILY_S", 1800, minimum=0, maximum=86_400),
+            paid_daily_s=_int("FILE_READER_PAID_DAILY_S", 10_800, minimum=0, maximum=86_400),
+            inline_wait_s=_float("FILE_READER_INLINE_WAIT_S", 12.0, minimum=0.0, maximum=25.0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ChatFilesSettings:
     """Files attached to one chat and kept in its context (ADR-082). Off unless an operator turns
     it on; while off, ``GET /capabilities`` says so and the app keeps today's Knowledge upload.
@@ -3691,7 +3751,7 @@ class ChatFilesSettings:
     """
 
     enabled: bool = False
-    max_file_bytes: int = 10 * 1024 * 1024
+    max_file_bytes: int = 25 * 1024 * 1024
     max_files: int = 10
     max_files_free: int = 3
     prompt_tokens: int = 6000
@@ -3702,7 +3762,7 @@ class ChatFilesSettings:
         return cls(
             enabled=_bool("CHAT_FILES_ENABLED", False),
             max_file_bytes=_int(
-                "CHAT_FILES_MAX_FILE_BYTES", 10 * 1024 * 1024, minimum=64 * 1024, maximum=25 * 1024 * 1024,
+                "CHAT_FILES_MAX_FILE_BYTES", 25 * 1024 * 1024, minimum=64 * 1024, maximum=25 * 1024 * 1024,
             ),
             max_files=_int("CHAT_FILES_MAX_FILES", 10, minimum=1, maximum=50),
             max_files_free=_int("CHAT_FILES_MAX_FILES_FREE", 3, minimum=1, maximum=50),
@@ -4319,6 +4379,7 @@ class AuraSettings:
     voice: VoiceSettings = field(default_factory=VoiceSettings)
     vision: VisionSettings = field(default_factory=VisionSettings)
     chat_files: ChatFilesSettings = field(default_factory=ChatFilesSettings)
+    file_reader: FileReaderSettings = field(default_factory=FileReaderSettings)
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     generated_documents: GeneratedDocumentsSettings = field(default_factory=GeneratedDocumentsSettings)
@@ -4381,6 +4442,7 @@ class AuraSettings:
             voice=VoiceSettings.from_env(),
             vision=VisionSettings.from_env(),
             chat_files=ChatFilesSettings.from_env(),
+            file_reader=FileReaderSettings.from_env(),
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
             generated_documents=GeneratedDocumentsSettings.from_env(),

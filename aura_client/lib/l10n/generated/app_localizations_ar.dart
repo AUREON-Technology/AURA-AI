@@ -5712,6 +5712,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get newProjectAttach => 'أرفق ملفات';
 
   @override
+  String newProjectAttachAny(int megabytes) {
+    return 'أي ملف لحد $megabytes ميجا. AURA بيقرا اللي يقدر عليه وبيكتب الباقي باسمه.';
+  }
+
+  @override
   String get newProjectAttachNote =>
       'أي نوع. المستندات والجداول والـ PDF والكود والنصوص وملفات ZIP بتتقري كاملة للمحلل؛ الملفات التانية بتترفق باسمها.';
 
@@ -11902,4 +11907,394 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get engineerFileFullSaved =>
       'التعديلات بس هي اللي بتفضل محفوظة ومساحة العمل نايمة. اطلب من AURA تفتح الملف عشان تشوفه كله.';
+
+  @override
+  String fileTypeName(String code, String label) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'pdf': 'PDF',
+      'docx': 'وورد',
+      'doc': 'وورد قديم',
+      'odt': 'نص OpenDocument',
+      'rtf': 'RTF',
+      'pages': 'Apple Pages',
+      'xlsx': 'إكسل',
+      'xls': 'إكسل قديم',
+      'xlsb': 'إكسل XLSB',
+      'ods': 'جدول OpenDocument',
+      'numbers': 'Apple Numbers',
+      'csv': 'CSV',
+      'pptx': 'باوربوينت',
+      'ppt': 'باوربوينت قديم',
+      'odp': 'عرض OpenDocument',
+      'key': 'Apple Keynote',
+      'ole': 'ملف أوفيس قديم',
+      'office_locked': 'ملف أوفيس بكلمة سر',
+      'text': 'نص',
+      'html': 'صفحة ويب',
+      'ipynb': 'نوتبوك',
+      'eml': 'إيميل',
+      'msg': 'إيميل أوتلوك',
+      'pst': 'صندوق بريد أوتلوك',
+      'epub': 'كتاب إلكتروني',
+      'mobi': 'كتاب كيندل',
+      'picture': 'صورة',
+      'heic': 'صورة',
+      'image': 'صورة',
+      'recording': 'تسجيل',
+      'video': 'فيديو',
+      'zip': 'ZIP',
+      'rar': 'RAR',
+      'sevenzip': '7-Zip',
+      'tar': 'TAR',
+      'gz': 'GZ',
+      'psd': 'تصميم فوتوشوب',
+      'fig': 'تصميم فيجما',
+      'sketch': 'تصميم سكتش',
+      'ai': 'تصميم إليستريتور',
+      'dwg': 'رسم أوتوكاد',
+      'model': 'مجسم 3D',
+      'sqlite': 'قاعدة بيانات SQLite',
+      'access': 'قاعدة بيانات أكسس',
+      'parquet': 'بيانات Parquet',
+      'exe': 'برنامج ويندوز',
+      'elf': 'برنامج لينكس',
+      'macho': 'برنامج ماك',
+      'apk': 'تطبيق أندرويد',
+      'ipa': 'تطبيق آيفون',
+      'font': 'خط',
+      'empty': 'ملف فاضي',
+      'binary': 'ملف غير معروف',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String fileSizeMb(String size) {
+    return '$size ميجا';
+  }
+
+  @override
+  String fileSizeKb(String size) {
+    return '$size كيلو';
+  }
+
+  @override
+  String fileSizeBytes(int count) {
+    return '$count بايت';
+  }
+
+  @override
+  String fileCountPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count صفحة',
+      many: '$count صفحة',
+      few: '$count صفحات',
+      two: 'صفحتين',
+      one: 'صفحة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountSlides(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count شريحة',
+      many: '$count شريحة',
+      few: '$count شرايح',
+      two: 'شريحتين',
+      one: 'شريحة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountSheets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ورقة',
+      many: '$count ورقة',
+      few: '$count ورقات',
+      two: 'ورقتين',
+      one: 'ورقة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountAttachments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مرفق',
+      many: '$count مرفق',
+      few: '$count مرفقات',
+      two: 'مرفقين',
+      one: 'مرفق واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileCountMinutes(int count) {
+    return '$count دقيقة';
+  }
+
+  @override
+  String get fileReadInFull => 'اتقرا كامل';
+
+  @override
+  String get fileReadWithTotals => 'اتقرا كامل، والإجماليات محسوبة';
+
+  @override
+  String fileFilmRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الصوت و$count صورة اتقروا',
+      many: 'الصوت و$count صورة اتقروا',
+      few: 'الصوت و$count صور اتقروا',
+      two: 'الصوت وصورتين اتقروا',
+      one: 'الصوت وصورة واحدة اتقروا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get libraryUploadReading =>
+      'AURA بيقراه دلوقتي، وهينضم لمكتبتك لما يخلص.';
+
+  @override
+  String get fileWordsRead => 'الكلام اللي فيها اتقرا';
+
+  @override
+  String get filePartlyRead => 'اتقرا جزء منه';
+
+  @override
+  String filePagesRead(int read, int total) {
+    return 'اتقرا $read من $total صفحة';
+  }
+
+  @override
+  String fileMembersRead(int read, int byName) {
+    return '$read اتقروا، و$byName بالاسم بس';
+  }
+
+  @override
+  String fileMinutesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'سمعت أول $count دقيقة',
+      many: 'سمعت أول $count دقيقة',
+      few: 'سمعت أول $count دقايق',
+      two: 'سمعت أول دقيقتين',
+      one: 'سمعت أول دقيقة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fileNameOnly => 'الاسم والتفاصيل بس';
+
+  @override
+  String get fileLocked => 'مقفول بكلمة سر';
+
+  @override
+  String get fileEmpty => 'ملف فاضي';
+
+  @override
+  String get fileDamaged => 'تالف أو مش كامل';
+
+  @override
+  String get fileProgram => 'AURA عمره ما بيفتح برامج';
+
+  @override
+  String fileDisguisedProgram(String type) {
+    return 'ده مش $type. AURA عمره ما بيفتح برامج';
+  }
+
+  @override
+  String get fileAllowanceUsed => 'وقت الاستماع بتاع النهارده خلص';
+
+  @override
+  String get fileReadFailed => 'مقدرتش أكمل قرايته. ارفقه تاني';
+
+  @override
+  String get fileReading => 'بقراه…';
+
+  @override
+  String fileReadingPages(int done, int total) {
+    return 'قريت $done من $total صفحة…';
+  }
+
+  @override
+  String fileListening(int done, int total) {
+    return 'سمعت $done من $total دقيقة…';
+  }
+
+  @override
+  String fileTotalsCover(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الإجمالي لكل الصفوف ($count)',
+      one: 'الإجمالي للصف الوحيد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String fileAddedToday(String time) {
+    return 'النهارده، $time';
+  }
+
+  @override
+  String get fileAdvicePassword => 'ارفق نسخة من غير كلمة سر.';
+
+  @override
+  String get fileAdviceFigma => 'من فيجما، صدّره PDF أو PNG وارفقه.';
+
+  @override
+  String get fileAdviceWord => 'احفظه ملف وورد (.docx) وارفقه.';
+
+  @override
+  String get fileAdviceExcel => 'احفظه ملف إكسل (.xlsx) وارفقه.';
+
+  @override
+  String get fileAdviceSlides => 'احفظه ملف باوربوينت (.pptx) وارفقه.';
+
+  @override
+  String get fileAdviceJpeg => 'ابعتها JPEG وارفقها.';
+
+  @override
+  String get fileAdviceZip => 'اضغط الملفات ZIP وارفقها.';
+
+  @override
+  String get fileAdvicePdfOrPng => 'صدّره PDF أو PNG وارفقه.';
+
+  @override
+  String get fileAdviceCsv => 'صدّر الجدول اللي محتاجه CSV وارفقه.';
+
+  @override
+  String get fileAdvicePdf => 'احفظه PDF أو نص وارفقه.';
+
+  @override
+  String chatAddAnyFile(int size) {
+    return 'أي ملف لحد $size ميجا. كمان الصور والتسجيلات والفيديوهات وملفات ZIP وأوفيس القديم.';
+  }
+
+  @override
+  String chatAddAnyFileByName(int size) {
+    return 'أي ملف لحد $size ميجا. اللي AURA مايقدرش يقراه بيفضل باسمه.';
+  }
+
+  @override
+  String get chatFilesKeptNote =>
+      'AURA بيحتفظ باللي قراه، مش بالملف نفسه. الملفات بتفضل لحد ما تشيلها أو تمسح المحادثة دي.';
+
+  @override
+  String get chatFilePartsShort => 'بيتقرا أجزاء منه';
+
+  @override
+  String chatFileOpen(String name) {
+    return 'شوف AURA قرا إيه من $name';
+  }
+
+  @override
+  String chatTurnFileReading(String name) {
+    return '$name لسه بيتقرا، فالرد ده من غيره.';
+  }
+
+  @override
+  String get fileReadTitle => 'AURA قرا إيه';
+
+  @override
+  String get fileReadNothing =>
+      'AURA عارف إن الملف ده هنا، بس مش بيقدر يقرا اللي جواه.';
+
+  @override
+  String fileReadProgramWarning(String type) {
+    return 'ده برنامج، مش $type. ماتفتحوش إلا لو واثق في اللي بعته.';
+  }
+
+  @override
+  String get fileReadStill =>
+      'AURA لسه بيقرا الملف. اللي هيقراه هيظهر هنا لما يخلص.';
+
+  @override
+  String get fileReadType => 'النوع';
+
+  @override
+  String get fileReadSize => 'الحجم';
+
+  @override
+  String get fileReadAdded => 'اتضاف';
+
+  @override
+  String get fileReadAdvice => 'عشان يتقرا';
+
+  @override
+  String get fileReadInside => 'الملفات اللي جواه';
+
+  @override
+  String get fileReadMore => 'اعرض أكتر';
+
+  @override
+  String get fileReadSpeechNote =>
+      'AURA ممكن يسمع الأسماء والأرقام غلط، ومش بيعرف مين اللي بيتكلم.';
+
+  @override
+  String get fileReadScanNote =>
+      'الكلام اللي بيتقرا من صورة ممكن يبقى فيه غلط.';
+
+  @override
+  String libraryAddIntroAny(int size) {
+    return 'أي ملف لحد $size ميجا. AURA بيقرا مستنداتك وهو بيرد عليك، في كل المحادثات.';
+  }
+
+  @override
+  String get libraryAddFiles => 'ارفع ملفات';
+
+  @override
+  String get libraryUploadWaiting => 'مستني';
+
+  @override
+  String get libraryUploadSent => 'اتضاف';
+
+  @override
+  String get libraryUploadsDone => 'تمام';
+
+  @override
+  String attachPartlyByName(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتقرا جزء منه: $count ملف بالاسم بس',
+      many: 'اتقرا جزء منه: $count ملف بالاسم بس',
+      few: 'اتقرا جزء منه: $count ملفات بالاسم بس',
+      two: 'اتقرا جزء منه: ملفين بالاسم بس',
+      one: 'اتقرا جزء منه: ملف واحد بالاسم بس',
+    );
+    return '$_temp0';
+  }
 }

@@ -5,6 +5,9 @@ from which a turn takes at most a couple of short passages; an image was describ
 and forgotten. A chat file belongs to one chat instead: its text is read once at upload, kept
 until the person removes it or deletes the chat, and offered to every later turn of that chat.
 
+Any file can be attached (ADR-095). One AURA cannot read is kept by its name and details, and the
+model is told that this is all there is, so it says so instead of guessing.
+
 Only the text is kept, never the file (ADR-080). It reaches the model the way caller evidence
 does (AR-5): DATA, fenced, guarded, tainting, and never written into the chat's history, so a
 file's words cannot pose as the person's own on a later turn.
@@ -21,26 +24,40 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Sequence
+from typing import Any, Mapping, Sequence
 
 from .untrusted import MAX_UNTRUSTED_CHARS
 
 __all__ = [
     "ChatFile", "ChatFileLimit", "FittedChatFiles", "FileReport", "MODE_WHOLE", "MODE_PARTS",
-    "MODE_LEFT_OUT", "fit_chat_files", "chars_for_tokens",
+    "MODE_LEFT_OUT", "STATE_READY", "STATE_READING", "STATE_FAILED", "fit_chat_files", "chars_for_tokens",
+    "file_card", "shown_details",
 ]
 
 MODE_WHOLE = "whole"
 MODE_PARTS = "parts"
 MODE_LEFT_OUT = "left_out"
 
+#: How far reading a file has got (ADR-095). Everything read at upload is ``ready`` at once.
+STATE_READY = "ready"
+STATE_READING = "reading"
+STATE_FAILED = "failed"
+
 #: The outline a big file always keeps: its first characters, so the model knows what it is.
 OUTLINE_CHARS = 600
+#: The most of it a table keeps instead: the totals worked out over all its rows, which no part of
+#: the table could give.
+MAX_OUTLINE_CHARS = MAX_UNTRUSTED_CHARS
 #: Characters per token the budget assumes. Arabic and code run denser than English prose, so
 #: this errs towards fewer characters than the room would hold.
 CHARS_PER_TOKEN = 3
 
 _WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def shown_details(details: Mapping[str, Any]) -> dict[str, Any]:
+    """What a client may see of a file's details: keys that start with ``_`` are this server's own."""
+    return {k: v for k, v in details.items() if not k.startswith("_")}
 
 
 class ChatFileLimit(Exception):
@@ -69,6 +86,15 @@ class ChatFile:
     #: The plan workspace whose storage the text was counted against, so removing the file gives
     #: it back to the same meter, whichever workspace the person is in by then.
     storage_workspace: str | None = None
+    #: ``ready``, ``reading`` or ``failed``.
+    state: str = STATE_READY
+    #: What the file is and what was not read (``tasks/intake.AttachmentRead.details``).
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def name_only(self) -> bool:
+        """Kept by its name and details: there is nothing in it AURA could read."""
+        return self.state != STATE_READING and not self.text.strip()
 
     @property
     def stored_bytes(self) -> int:
@@ -92,6 +118,8 @@ class ChatFile:
             "in_knowledge": self.knowledge_document_id is not None,
             "knowledge_document_id": self.knowledge_document_id,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "state": self.state,
+            "details": shown_details(self.details),
         }
         if mode is not None:
             out["mode"] = mode
@@ -104,9 +132,13 @@ class FileReport:
     name: str
     mode: str
     chars_used: int
+    #: Why a file was left out when it was not for want of room: ``reading``, ``failed`` or
+    #: ``name_only``. A client that does not know it still reads ``left_out``, which is true.
+    reason: str = ""
 
     def as_dict(self) -> dict:
-        return {"id": self.id, "name": self.name, "mode": self.mode, "chars_used": self.chars_used}
+        out = {"id": self.id, "name": self.name, "mode": self.mode, "chars_used": self.chars_used}
+        return {**out, "reason": self.reason} if self.reason else out
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +198,51 @@ def _split(text: str, size: int) -> list[str]:
     return [p for p in pieces if p]
 
 
+def _size(nbytes: int) -> str:
+    if nbytes >= 1024 * 1024:
+        return f"{nbytes / (1024 * 1024):.1f} MB"
+    return f"{max(1, round(nbytes / 1024))} KB" if nbytes >= 1024 else f"{nbytes} bytes"
+
+
+#: Why a file's contents are not there, said to the model so it can say it to the person.
+_UNREAD = {
+    "program": "it is a program, and programs are never opened",
+    "password": "it is locked with a password",
+    "empty": "it is empty",
+    "no_text": "no text could be found in it",
+    "damaged": "it is damaged or not a complete file",
+    "too_large": "it unpacks to more than can be read",
+    "time": "reading it took too long",
+    "allowance": "today's time for listening to recordings is used up, and it can be attached again tomorrow",
+}
+
+
+def file_card(file: ChatFile) -> str:
+    """A file AURA could not read, in one line: what is known about it, and that nothing else is."""
+    label = str(file.details.get("label") or file.kind)
+    why = _UNREAD.get(str(file.details.get("reason") or ""), "this type of file cannot be read here")
+    claimed = str(file.details.get("claimed") or "")
+    lie = f" Its name says {claimed.upper()}, but it is not one: warn the person before they open it." \
+        if claimed and file.details.get("reason") == "program" else ""
+    return f"{file.name} ({label}, {_size(file.bytes)}). Only its name and details are known: {why}.{lie}"
+
+
+def _reason(file: ChatFile) -> str:
+    if file.state in (STATE_READING, STATE_FAILED):
+        return file.state if not file.text.strip() else ""
+    return "name_only" if file.name_only else ""
+
+
 def _header(file: ChatFile, mode: str) -> str:
+    reason = _reason(file)
+    if reason == STATE_READING:
+        return (f"File attached to this chat: {file.name}. It is still being read, so this answer is without it. "
+                "Say so if the question needs it.")
+    if reason == STATE_FAILED:
+        return (f"File attached to this chat: {file.name}. Reading it did not finish, so this answer is without it. "
+                "Say so if the question needs it.")
+    if reason:
+        return f"File attached to this chat: {file_card(file)} Never guess at what is inside it."
     how = {
         MODE_WHOLE: "the whole file follows",
         MODE_PARTS: "too long to include whole: its opening and the parts that best match the "
@@ -216,7 +292,9 @@ def fit_chat_files(
     candidates: list[_Part] = []
     for index in rest:
         pieces = _split(files[index].text, part_chars)
-        outline = _split(files[index].text, OUTLINE_CHARS)[0]
+        summary = files[index].details.get("summary_chars")
+        size = min(MAX_OUTLINE_CHARS, max(OUTLINE_CHARS, summary if isinstance(summary, int) else 0))
+        outline = _split(files[index].text, size)[0]
         if len(outline) <= left:
             plans[index].mode = MODE_PARTS
             plans[index].parts.append(_Part(index, -1, outline))
@@ -264,7 +342,8 @@ def fit_chat_files(
                 entries.append((f"chat-file-{file.id[:12]}-p{part.order + 1}", f"{source} {label}", part.text))
                 file_used += len(part.text)
         used += file_used + len(header)
-        reports.append(FileReport(id=file.id, name=file.name, mode=plan.mode, chars_used=file_used))
+        reports.append(FileReport(id=file.id, name=file.name, mode=plan.mode, chars_used=file_used,
+                                  reason=_reason(file)))
     return FittedChatFiles(
         entries=tuple(entries), reports=tuple(reports), chars_used=used, budget_chars=budget,
     )

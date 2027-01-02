@@ -154,6 +154,12 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
     final target = places.target;
     final checking = _checkingPlaces;
     final desktopOffline = !places.desktop;
+    final rules = ref.watch(taskAttachmentRulesProvider).value;
+    // Only where the server says it takes every type does the page promise it.
+    final anyFileMb = switch (rules) {
+      (limit: final int limit, anyType: true) => limit ~/ (1024 * 1024),
+      _ => null,
+    };
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -181,7 +187,9 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
           ),
           const SizedBox(height: AuraSpacing.lg),
           AuraSectionHeader(title: l10n.newProjectFilesHeading),
-          Text(l10n.newProjectAttachNote, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+          Text(
+              anyFileMb == null ? l10n.newProjectAttachNote : l10n.newProjectAttachAny(anyFileMb),
+              style: text.bodySmall?.copyWith(color: palette.textSecondary)),
           const SizedBox(height: AuraSpacing.sm),
           for (final file in _files.files)
             TaskFileRow(

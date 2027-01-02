@@ -1,4 +1,4 @@
-# ADR-096 — A company's own apps ask its system with a key (amends ADR-029 and ADR-086)
+# ADR-097 — A company's own apps ask its system with a key (amends ADR-029 and ADR-086)
 
 **Status:** Proposed 2027-01-02 (built, not run against the live platform) · **Amends:** [ADR-029](029-service-principals-and-caller-context.md) (a key may now reach tools, on one route), [ADR-086](086-blueprint-companies.md) (who may ask) · **Reads with:** ADR-018 (the adaptation layer), ADR-094 (a system belongs to a team) · **Decided by the owner:** 2027-01-02 · **Plan:** [`company-apps-ask_plan.md`](../plans/company-apps-ask_plan.md)
 
