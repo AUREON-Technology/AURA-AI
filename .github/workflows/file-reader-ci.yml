@@ -66,8 +66,12 @@ jobs:
           espeak-ng -v ar -s 130 -w /tmp/samples/arabic.wav "صباح الخير. نبدأ بالميزانية. المورد أجل التسليم إلى شهر مارس."
           docker run -d --name reader --memory 4g -e READER_SECRET -v /tmp/samples:/samples \
             -v "$PWD/tests:/app/tests:ro" aura-file-reader:ci
-          for _ in $(seq 30); do docker exec reader python -c \
-            "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')" && break || sleep 1; done
+          for _ in $(seq 30); do
+            if docker exec reader python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')" 2> /dev/null; then
+              break
+            fi
+            sleep 1
+          done
           docker exec reader python -m tests.file_reader.make_samples /samples
           docker exec reader python -m aura_file_reader.selftest /samples
           docker logs reader
