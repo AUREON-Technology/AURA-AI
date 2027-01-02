@@ -22,7 +22,8 @@ with a long history of faults in how they open files, and the server that answer
 5. **Long reads do not hold an upload.** The gateway waits 12 seconds. After that the file is stored as `state: reading`, with a
    ticket in its details that no app sees. Whoever next looks at the file, or the worker that took it, finishes it; the change
    from *reading* is a single conditional write, so two lookers store it once.
-6. **Recordings:** speech is written down by Whisper small on the service's own processor, language detected, one at a time. The
+6. **Recordings:** speech is written down by Whisper small on the service's own processor, language detected (a doubtful one is taken as
+   Arabic or English), one at a time. The
    first 30 minutes of each file are heard. Each person has 30 minutes a UTC day on Free and 3 hours on Pro and Team. What was
    set aside and not used is given back. Film adds the words on pictures taken from it at even steps.
 7. **Nothing is kept.** A file is deleted when it has been read, a result when the gateway has it, and anything left after 6
@@ -36,7 +37,8 @@ with a long history of faults in how they open files, and the server that answer
 - **Installing the programs in the gateway's image.** About 1.5 GB more in every worker, and a fault in one of them would run
   beside the keys.
 - **An outside transcription company.** People's recordings stay on AURA's servers.
-- **Whisper large.** About six times slower on a processor. Small reads clear Arabic well and dialect less well; the model is
+- **Whisper large.** About six times slower on a processor. Small wrote 81% of the words right on
+  six recordings of Egyptian speakers reading aloud (`tests/file_reader/speech_check.py`); talk in dialect will be lower. The model is
   one setting (`READER_WHISPER_MODEL`) and can change without the gateway knowing.
 - **A queue in Redis.** The service would then need a key to the cache that holds sign-ins.
 
