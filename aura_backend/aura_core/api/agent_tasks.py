@@ -264,6 +264,11 @@ def register_agent_task_ops(
         #: The person's next message to the Engineer in this build.
         message: str = Field(min_length=1, max_length=8000)
 
+    class AttachmentResponse(BaseModel):
+        """An attachment: ``id``, ``name``, ``state``, how much was read, and why not all of it."""
+
+        attachment: dict[str, Any]
+
     class TaskThreadResponse(BaseModel):
         #: Every turn of the build, oldest first, each as ``AgentTask.public()``.
         tasks: list[dict[str, Any]]
@@ -891,10 +896,10 @@ def register_agent_task_ops(
             container.file_reading.follow(settle)
         return JSONResponse(status_code=201, content={"attachment": attachment_view(attachment_id, record)})
 
-    @router.get("/agents/tasks/attachments/{attachment_id}")
+    @router.get("/agents/tasks/attachments/{attachment_id}", response_model=AttachmentResponse)
     async def get_attachment(
         attachment_id: str, request: Request, caller: Any = Depends(principal),
-    ) -> JSONResponse:
+    ) -> Any:
         """One attachment as it stands: an app that got ``state: reading`` from the upload asks here
         until it is ``ready`` or ``failed`` (ADR-096). ``404`` once it has expired."""
         await enforce_rate_limit(request, caller, "read")
@@ -903,7 +908,7 @@ def register_agent_task_ops(
         if record is None:
             raise NotFoundError("attachment not found", details={"attachment_id": attachment_id})
         record = await settle_attachment(owner, attachment_id, record)
-        return JSONResponse(content={"attachment": attachment_view(attachment_id, record)})
+        return {"attachment": attachment_view(attachment_id, record)}
 
     class GitHubNotConnectedError(ConflictError):
         kind = "github_not_connected"

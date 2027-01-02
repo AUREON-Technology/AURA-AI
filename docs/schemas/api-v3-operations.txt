@@ -138,6 +138,7 @@ GET /api/v3/agents/runs/{run_id}/status  query=-  body=-  ok=200=object
 GET /api/v3/agents/subtasks  query=limit  body=-  ok=200=untyped
 GET /api/v3/agents/subtasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks  query=limit,persona,since,status  body=-  ok=200=untyped
+GET /api/v3/agents/tasks/attachments/{attachment_id}  query=-  body=-  ok=200=AttachmentResponse
 GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
@@ -345,7 +346,7 @@ POST /api/v3/agents/stop-all  query=-  body=StopAllRequest|null  ok=200=untyped
 POST /api/v3/agents/stop-part  query=-  body=StopPartRequest  ok=200=StopPartReply
 POST /api/v3/agents/subtasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/tasks  query=-  body=TaskCreateRequest  ok=200=untyped
-POST /api/v3/agents/tasks/attachments  query=-  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped
+POST /api/v3/agents/tasks/attachments  query=any_type  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped
 POST /api/v3/agents/tasks/{task_id}/approve  query=-  body=TaskApproveRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/follow-up  query=-  body=FollowUpRequest  ok=202=FollowUpResponse
