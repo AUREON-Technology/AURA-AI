@@ -40,8 +40,11 @@ test("an Admin, not only a Super Admin, can open it", async ({ page }) => {
 
 test("a quiet window says so, and says when server workspaces are off", async ({ page }) => {
   await openEngineer(page);
-  await page.getByRole("button", { name: "7 days" }).click();
-  await expect(page.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+  // While `next dev` is still putting the page together, a click can land and be forgotten.
+  await expect(async () => {
+    await page.getByRole("button", { name: "7 days" }).click();
+    await expect(page.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByText("No Engineer tool calls in this window.").first()).toBeVisible();
   await expect(page.getByText(/Server workspaces are turned off/)).toBeVisible();
   await expect(page.getByText("No server workspaces.")).toBeVisible();

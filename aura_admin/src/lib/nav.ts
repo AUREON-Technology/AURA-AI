@@ -68,7 +68,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     // One company in AURA (ADR-094): a team and the system attached to it. It took Project Factory's
     // place on 2027-01-01. Every route behind it needs Super Admin. The last three tabs work on the
-    // connected system chosen in the sidebar.
+    // connected system chosen at their top.
     href: "/companies",
     label: "nav.companies",
     icon: Building2,

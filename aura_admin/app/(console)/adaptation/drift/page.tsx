@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
-import { useCompany } from "@/components/company-context";
+import { useCompany, useCompanyName } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
   type DriftChange,
   type DriftFinding,
   type DriftSummary,
+  type Overview,
 } from "@/lib/adaptation";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
@@ -160,7 +161,9 @@ function OpenFinding({ id, onDecided }: { id: string; onDecided: (message: strin
 export default function ProjectFactoryDrift() {
   const { t, errorText } = useI18n();
   const company = useCompany();
+  const name = useCompanyName();
   const base = companyBase(company);
+  const [live, setLive] = useState(true);
   const [findings, setFindings] = useState<DriftSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -174,6 +177,10 @@ export default function ProjectFactoryDrift() {
       })
       .catch(setError)
       .finally(() => setLoaded(true));
+    // Only for the empty inbox's words: with nothing live there is nothing that could match.
+    api<Overview>(`${base}/adaptation/overview`)
+      .then((body) => setLive(body.active !== null))
+      .catch(() => undefined);
   }, [base]);
 
   const { job, track } = useJob(
@@ -207,7 +214,7 @@ export default function ProjectFactoryDrift() {
   return (
     <>
       <PageHeader
-        title={t("factory.drift.title")}
+        title={t("factory.drift.title", { name })}
         actions={
           <Button
             disabled={Boolean(running)}
@@ -251,7 +258,7 @@ export default function ProjectFactoryDrift() {
         ))}
         {loaded && open.length === 0 && !error ? (
           <p className="text-[13.5px] text-muted" data-testid="drift-empty">
-            {t("factory.drift.empty")}
+            {t(live ? "factory.drift.empty" : "factory.drift.checkNoLive")}
           </p>
         ) : null}
       </div>
