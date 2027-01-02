@@ -38,6 +38,7 @@ from ..domain.step_values import (
 )
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
+from ..domain.web_reads import failure_words
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
@@ -264,6 +265,14 @@ def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict
     # A held call is waiting for the person, not broken: it carries no error kind.
     return {"tool": tool, "outcome": outcome,
             "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
+def _failure_detail(step: PlanStep, text: str, context: Any) -> str:
+    """What a failed step's row says. A page that could not be read says so in words: the registry's own
+    line ("The 'fetch_url' tool failed: HTTP 403") is for the model."""
+    if step.tool == "fetch_url" and "' tool failed: " in text:
+        return failure_words(text, (getattr(context, "metadata", None) or {}).get("language"))
+    return text[:200]
 
 
 def _shown_ending(step: PlanStep, report: Any, text: str, context: Any) -> tuple[str, str, dict[str, Any]]:
@@ -645,8 +654,8 @@ class ExecutionEngine:
                     on_event,
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="failed",
-                        description=step.description, detail=text[:200], elapsed_ms=elapsed,
-                        output=progress.get(step.id.value),
+                        description=step.description, detail=_failure_detail(step, text, context),
+                        elapsed_ms=elapsed, output=progress.get(step.id.value),
                         **_tool_frame(step, report),
                     ),
                 )

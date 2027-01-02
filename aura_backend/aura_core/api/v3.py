@@ -1276,6 +1276,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "citations": list(result.citations),
                 # The citations as readable cards, cited first (2026-12-20); additive.
                 "sources": [src.as_dict() for src in getattr(result, "sources", ())],
+                # What was searched and which pages opened (2027-01-02); null without a web look.
+                "web": dict(result.web) if getattr(result, "web", None) else None,
                 "confidence": result.confidence,
                 "tools_used": list(result.tool_calls),
                 # UX-TL-01: what became of each call, in order -- one of done, failed, refused or

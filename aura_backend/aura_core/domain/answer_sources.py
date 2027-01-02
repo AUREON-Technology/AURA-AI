@@ -27,7 +27,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
-__all__ = ["AnswerSource", "PinnedSource", "SOURCE_TAG", "answer_sources", "is_internal_ref", "rewrite_source_tags"]
+from .web_reads import link_target
+
+__all__ = ["AnswerSource", "PinnedSource", "SOURCE_TAG", "WebSource", "answer_sources", "is_internal_ref", "rewrite_source_tags"]
 
 #: A source label copied into an answer: ``【source=x】``, ``[source=x]``, ``[source: x]``,
 #: ``(source="x")``, ``[src=x]``. The value stops at the closing bracket, a quote or whitespace.
@@ -38,6 +40,7 @@ SOURCE_TAG = re.compile(
 
 _CHAT_FILE = re.compile(r"^chat-file-(?P<id>[0-9A-Za-z-]+?)-(?:h|p?\d+)$")
 _DOCUMENT = re.compile(r"^(?P<doc>.+?)@v(?P<version>\S+?)(?:\s*\((?P<location>.+)\))?$")
+_WEB_REF = re.compile(r"^web-\d+$", re.IGNORECASE)
 _CHUNK_ONLY = re.compile(r"^chunk \d+$")
 
 
@@ -60,12 +63,31 @@ class AnswerSource:
     refs: tuple[str, ...] = ()
     cited: bool = False
     used: bool = True
+    #: A page this turn found on the web: its address and site, and whether AURA opened it or only saw
+    #: it in the search results. Empty and ``None`` for every other source.
+    url: str = ""
+    site: str = ""
+    opened: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "n": self.n, "kind": self.kind, "title": self.title, "detail": self.detail,
             "refs": list(self.refs), "cited": self.cited, "used": self.used,
+            **({"url": self.url, "site": self.site, "opened": bool(self.opened)} if self.url else {}),
         }
+
+
+@dataclass(frozen=True, slots=True)
+class WebSource:
+    """A page this turn found on the web (``domain/web_reads.py``), cited as ``web-01``."""
+
+    ref: str
+    title: str
+    url: str
+    site: str = ""
+    opened: bool = False
+    detail: str = ""
+    supported: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +111,7 @@ class _Draft:
     #: ``None`` until something says otherwise: a source nobody could judge counts as used.
     supported: bool | None = None
     pinned: bool = False
+    page: WebSource | None = None
 
 
 def _chunk_title(chunk: Any) -> tuple[str, str, str]:
@@ -120,6 +143,7 @@ def answer_sources(
     answer: str = "",
     supported: Mapping[str, bool | None] | None = None,
     pinned: Sequence[PinnedSource] = (),
+    web: Sequence[WebSource] = (),
 ) -> tuple[AnswerSource, ...]:
     """One source per file or document behind ``citations``, numbered in reading order: the ones
     the answer cites first (in the order it cites them), then the others it used, then the rest.
@@ -161,6 +185,11 @@ def answer_sources(
             draft.refs.append(label)
             drafts[draft.key] = draft
 
+    for page in web:
+        drafts[f"web:{page.ref}"] = _Draft(
+            key=f"web:{page.ref}", kind="web", title=page.title, detail=page.detail, refs=[page.ref],
+            supported=page.supported, page=page)
+
     cited_order = _cited_keys(answer, drafts)
     cited = set(cited_order)
     others = [
@@ -174,7 +203,8 @@ def answer_sources(
     ]
     return tuple(
         AnswerSource(n=i + 1, kind=d.kind, title=d.title, detail=d.detail, refs=tuple(d.refs),
-                     cited=d.key in cited, used=d.key in cited or d.supported is not False)
+                     cited=d.key in cited, used=d.key in cited or d.supported is not False,
+                     **({"url": d.page.url, "site": d.page.site, "opened": d.page.opened} if d.page else {}))
         for i, d in enumerate(ordered)
     )
 
@@ -220,6 +250,8 @@ def _fallback_title(kind: str) -> str:
 def _matches(ref: str, draft: _Draft) -> bool:
     if len(ref) < 6:
         return False
+    if _WEB_REF.match(ref):
+        return ref.lower() in draft.refs  # exact: web-10 is not web-100
     for raw in draft.refs:
         if ref == raw or raw.startswith(ref) or ref.startswith(raw.split("@", 1)[0]):
             return True
@@ -237,13 +269,16 @@ def _cited_keys(answer: str, drafts: Mapping[str, _Draft]) -> list[str]:
             if key not in seen and _matches(ref, draft):
                 seen.append(key)
                 break
+    # A page the answer links to by its address is pointed at as much as one it names by its ref.
+    seen.extend(k for k, d in drafts.items()
+                if k not in seen and d.page is not None and f"]({link_target(d.page.url)}" in (answer or ""))
     return seen
 
 
 #: An internal id that reads as nothing to a person: a chat file part, a document version, a
 #: chunk number, or a long opaque id (uuid or hash).
 _INTERNAL_REF = re.compile(
-    r"^(?:chat-file-.+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$", re.IGNORECASE,
+    r"^(?:chat-file-.+|web-\d+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$", re.IGNORECASE,
 )
 
 
@@ -254,16 +289,19 @@ def is_internal_ref(tag_text: str, ref: str) -> bool:
     return "【" in tag_text or bool(_INTERNAL_REF.match(ref))
 
 
-def rewrite_source_tags(answer: str, sources: Sequence[AnswerSource]) -> str:
+def rewrite_source_tags(answer: str, sources: Sequence[AnswerSource], *, keep_web: bool = False) -> str:
     """``answer`` with each copied source label replaced by ``[n]``, or dropped when it is an
     internal id that names nothing that was read. A label that is neither, such as
     ``(source: WHO)``, is the answer's own words and stays. The same marker twice in a row is
-    kept once."""
+    kept once. ``keep_web`` leaves the labels of web pages as they are: a helper's report is read by another
+    agent of the same turn, which knows those pages by the same refs."""
     if not answer or not SOURCE_TAG.search(answer):
         return answer
 
     def number(tag: re.Match[str]) -> str:
         ref = tag.group("ref")
+        if keep_web and _WEB_REF.match(ref):
+            return tag.group(0)
         for source in sources:
             draft = _Draft(key="", kind=source.kind, title=source.title, refs=list(source.refs))
             if _matches(ref, draft):

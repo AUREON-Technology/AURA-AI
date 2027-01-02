@@ -166,9 +166,12 @@ class FolderTurnsMixin:
         """``summary`` and frames once the answer is written: the plan's closing step *is* the answer. No
         executor runs it, so it ended as skipped and a finished turn read "3 of 4"."""
         from ..domain.planning import StepKind, StepStatus
+        from .web_turns import WebTurnsMixin
 
-        written = {s.id.value: s for s in getattr(plan, "steps", ())
-                   if s.kind is StepKind.RESPOND and s.status is StepStatus.SKIPPED}
+        steps = getattr(plan, "steps", ())
+        held_up = WebTurnsMixin._answers_held_up_by_web(steps)  # pages that failed; the answer was written
+        written = {s.id.value: s for s in steps
+                   if (s.kind is StepKind.RESPOND and s.status is StepStatus.SKIPPED) or s.id.value in held_up}
         rows = [{**row, "status": str(StepStatus.SUCCEEDED)} if row.get("id") in written else dict(row)
                 for row in summary]
         frames = [{"type": "step", "step_id": key, "kind": str(step.kind), "status": str(StepStatus.SUCCEEDED),
