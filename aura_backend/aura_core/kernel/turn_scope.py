@@ -20,6 +20,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
+from ..domain.web_reads import WebReads
 from ..llm.turn_embeddings import embedding_memo_scope
 
 __all__ = ["TurnLookups", "current_turn_lookups", "record_generated_file", "take_unshown_generated_files", "turn_lookup_scope"]
@@ -68,6 +69,8 @@ class TurnLookups:
     generated_files: list[dict[str, Any]] = field(default_factory=list)
     #: How many of ``generated_files`` have already been put on a step frame.
     generated_files_shown: int = 0
+    #: What this turn found and opened on the web. A delegated sub-turn shares the pages.
+    web_reads: WebReads = field(default_factory=WebReads)
     #: ADR-089: this coding turn's workbench, the records of the session's finished work, and the steps
     #: this turn ran, for the record it leaves. A delegated sub-turn has its own.
     workbench: Any = None
@@ -121,6 +124,7 @@ def turn_lookup_scope() -> Iterator[TurnLookups]:
     if parent is not None:
         # One list for the whole turn: a delegated helper's file is still this turn's file.
         lookups.generated_files = parent.generated_files
+        lookups.web_reads = parent.web_reads.for_helper()
     token = _CURRENT.set(lookups)
     try:
         with embedding_memo_scope():

@@ -165,6 +165,7 @@ from ..planning.evidence import (
 from .endings import MAX_CARRY_ONS, AnswerEnd, allowance_spent, stream_whole_answer
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
+from .web_turns import WEB_TOOLS, WebTurnsMixin
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 from .divided_turns import DividedTurnsMixin
 from .folder_turns import FolderTurnsMixin, folder_step_frame
@@ -497,6 +498,8 @@ class TurnResult:
     confidence: float | None = None
     #: The same citations as one readable card per file or document (2026-12-20), cited first.
     sources: tuple[AnswerSource, ...] = ()
+    #: What the turn searched and opened on the web (``WebReads.as_dict``), or ``None`` when it did not.
+    web: Mapping[str, Any] | None = None
     needs_confirmation: tuple[str, ...] = ()
     #: One entry per confirm-required tool call this turn, `{"call_id", "tool", "arguments",
     #: "diff_preview", "approval_id"}`. `approval_id` is what a caller sends back (in
@@ -929,7 +932,7 @@ _REFERS_BACK = re.compile(
     re.IGNORECASE,
 )
 
-_WEB_LABELS = frozenset({"web_search", "fetch_url", "research_topic"})
+_WEB_LABELS = WEB_TOOLS
 
 
 @dataclass(frozen=True, slots=True)
@@ -941,7 +944,7 @@ class _ResearchPlan:
     helper: RouteHelper | None = None
 
 
-class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTurnsMixin):
+class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTurnsMixin, WebTurnsMixin):
     """Runs one turn through the pipeline."""
 
     def __init__(self, deps: KernelDependencies) -> None:
@@ -1318,6 +1321,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             web_registered=self._web_tool_registered(),
         ))
         self._count_unsupported(execution_notes[-1:])
+        execution_notes.extend(self._web_note(request))
 
         # 7. Assemble context --------------------------------------------------------
         stage_start = time.perf_counter()
@@ -1331,7 +1335,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                 goals=goals,
                 retrieval=retrieval,
                 cag_prefix=cag_prefix,
-                tool_results=tool_results,
+                tool_results=self._shown_tool_results(tool_results),
                 scratchpad=execution_notes,
                 history_summary=history_summary,
                 context_window=self._context_window(request),
@@ -1391,6 +1395,13 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         if identity is not None:
             answer = identity.feed(answer) + identity.flush()
             guard_records.extend(self._identity_records(identity))
+
+        # 8d. Web pages: named rather than spelled out, and said plainly when none opened ---------
+        names = self._page_names(request)
+        if names is not None:
+            answer = names.feed(answer) + names.flush()
+        if answer.strip() and (web_notice := self._web_notice(request)):
+            answer = f"{web_notice}\n\n{answer.lstrip()}"
 
         # 9. Output guards -----------------------------------------------------------
         groundedness = None
@@ -1505,10 +1516,11 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         if outcome is not None and not (empty_unanswered or needs_confirmation):
             plan_summary, _ = self._answered_steps(outcome.plan, plan_summary)
         return TurnResult(
-            text=rewrite_source_tags(answer, sources),
+            text=rewrite_source_tags(answer, sources, keep_web=request.delegation_depth > 0),
             telemetry=telemetry,
             citations=user_citations,
             sources=sources,
+            web=self._web_summary(request),
             context=_context_meter(assembled, telemetry.provider, telemetry.model),
             tool_calls=tuple(t.name for t in tool_telemetry),
             confidence=confidence,
@@ -1855,8 +1867,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     request = replace(request, message=message)
                     await self._index_run(request, getattr(outcome, "run_id", None), message)
                     tool_results = outcome.summary_for_context()
-                    # ADR-039: what the loop learned (stopped as stuck, tests still red) -- only
-                    # the loop's own notes; the step notes are `_run_turn`'s, unchanged here.
+                    # What a failed tool step leaves missing. Without it a live answer described
+                    # pages whose reads had failed: nothing had told the model (2027-01-02).
+                    execution_notes.extend(self._live_step_notes(outcome))
+                    # ADR-039: what the loop learned (stopped as stuck, tests still red).
                     execution_notes.extend(self._loop_notes(outcome))
                     # ADR-084: what waits for the person's OK and what files were made, so the
                     # answer is a line or a caption rather than the request written out in text.
@@ -1919,6 +1933,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     web_registered=self._web_tool_registered(),
                 ))
                 self._count_unsupported(execution_notes[-1:])
+                execution_notes.extend(self._web_note(request))
 
                 stage_start = time.perf_counter()
                 assembled = self._assemble_answer(
@@ -1930,7 +1945,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                         goals=goals,
                         retrieval=retrieval,
                         cag_prefix=cag_prefix,
-                        tool_results=tool_results,
+                        tool_results=self._shown_tool_results(tool_results),
                         scratchpad=execution_notes,
                         history_summary=history_summary,
                         context_window=self._context_window(request),
@@ -1984,6 +1999,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                 # The Engineer reads model markers in other brackets; the person sees the real ones, and
                 # the history (`collected`) keeps what the model may be shown again.
                 screen = ScreenText() if coding else None
+                names, web_notice = self._page_names(request), self._web_notice(request)
                 answering = stream_whole_answer(
                     deps.router, completion, end, budget=budget, carry_ons=MAX_CARRY_ONS if coding else 0)
                 try:
@@ -1998,7 +2014,13 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                             # Held back only from "I am ..." to the end of that sentence, and
                             # corrected before it is sent: a spoken word cannot be revised.
                             shown = chunk.delta if identity is None else identity.feed(chunk.delta)
+                            if shown and names is not None:
+                                shown = names.feed(shown)
                             if shown:
+                                if web_notice and shown.strip():
+                                    notice_text, web_notice = f"{web_notice}\n\n", None
+                                    collected.append(notice_text)
+                                    yield {"type": "token", "text": notice_text}
                                 collected.append(shown)
                                 visible = shown if screen is None else screen.feed(shown)
                                 if visible:
@@ -2018,7 +2040,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     # Every provider failed on the answer itself, after the plan's steps had run.
                     # When nothing was streamed yet and the web steps found pages, the turn still
                     # gives the person what they found instead of losing it all to an error.
-                    begun = bool(collected) or (identity is not None and identity.pending)
+                    begun = bool(collected) or bool(identity is not None and identity.pending) or bool(
+                        names is not None and names.pending)
                     found = None if begun else _web_results_answer(tool_results)
                     if found is None:
                         raise
@@ -2032,14 +2055,19 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     collected.append(found)
                     yield {"type": "token", "text": found}
 
-                if identity is not None:
-                    rest = identity.flush()
+                if identity is not None or names is not None:
+                    rest = "" if identity is None else identity.flush()
+                    if names is not None:
+                        rest = names.feed(rest) + names.flush()
                     if rest:
+                        if web_notice and rest.strip():
+                            rest, web_notice = f"{web_notice}\n\n{rest}", None
                         collected.append(rest)
                         visible = rest if screen is None else screen.feed(rest)
                         if visible:
                             yield {"type": "token", "text": visible}
-                    guard_records.extend(self._identity_records(identity))
+                    if identity is not None:
+                        guard_records.extend(self._identity_records(identity))
                 held_back = screen.flush() if screen is not None else ""
                 if held_back:
                     yield {"type": "token", "text": held_back}
@@ -2297,6 +2325,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                         for src in self._answer_sources(
                             request, visible_citations, retrieval, cag_prefix, answer)
                     ],
+                    # 2027-01-02: what was searched and which pages opened or refused; null for a
+                    # turn that did not look at the web.
+                    "web": self._web_summary(request),
                     # 2026-12-24: how long the person waited, for the "N steps" line; the steps'
                     # own times leave out searching, planning and writing the answer.
                     "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
@@ -3022,6 +3053,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
     ) -> tuple[AnswerSource, ...]:
         try:
             answer = answer or ""
+            web = AIKernel._web_sources(request, answer)
             chunks = [getattr(c, "chunk", c) for c in retrieval.chunks] if retrieval is not None else []
             small_talk = is_small_talk(request.message)
             return answer_sources(
@@ -3039,6 +3071,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     for citation, doc, text in zip(
                         cag_prefix.citations, cag_prefix.docs, cag_prefix.doc_texts())
                 ] if cag_prefix is not None else (),
+                web=web,
             )
         except Exception:  # noqa: BLE001 -- the cards are presentation; never fail a turn for them
             logger.warning("answer sources could not be built", exc_info=True)
@@ -3877,8 +3910,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         # The strict note below would have the model "say plainly what it could not do" instead.
         if AIKernel._held_steps(plan):
             return []
-        unexecuted = plan.unexecuted_steps()
-        failed = plan.failed_steps
+        told = WebTurnsMixin._told_by_web_note(plan)
+        unexecuted = [s for s in plan.unexecuted_steps() if s.id.value not in told]
+        failed = [s for s in plan.failed_steps if s.id.value not in told]
         if not unexecuted and not failed:
             return []
 
@@ -4469,7 +4503,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             except Exception:  # not registered on this deployment: nothing to align with
                 declared = 0.0
             deadline_s = max(deadline_s, declared)
-        return ToolContext(
+        context = ToolContext(
             user_id=request.user_id,
             knowledge_owner=request.knowledge_owner,
             correlation_id=(request.correlation_id or CorrelationId.new()).value,
@@ -4533,6 +4567,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                 COMPANY_SCOPE_KEY: request.company_scope,
             },
         )
+        lookups = current_turn_lookups()
+        if lookups is not None:
+            context.web_reads = lookups.web_reads
+        return context
 
     async def _compose_plan(
         self,
