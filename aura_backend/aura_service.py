@@ -347,7 +347,12 @@ def _apply_http_limits(app, settings) -> None:
         "/api/v3/voice/transcribe": transcribe_body_limit(),
         # Same audio, same ceiling: /voice/task transcribes the upload before extracting a task.
         "/api/v3/voice/task": transcribe_body_limit(),
+        # ADR-095: both routes advertised more than the flat cap let through (10MB for a chat file,
+        # 25MB for a project's), so every file between the two was refused with a limit the app had
+        # never mentioned.
+        "/api/v3/agents/tasks/attachments": settings.agent_tasks.attachment_max_bytes + _UPLOAD_FRAMING_BYTES,
     }
+    path_limits = {"/api/v3/chats/*/files": settings.chat_files.max_file_bytes + _UPLOAD_FRAMING_BYTES}
     chat_limit = chat_body_limit(settings.vision)
     if chat_limit is not None:
         # A prefix match: covers /api/v3/chat and /api/v3/chat/stream.
@@ -356,6 +361,7 @@ def _apply_http_limits(app, settings) -> None:
         PayloadSizeLimitMiddleware,
         max_bytes=_DEFAULT_BODY_BYTES,
         route_limits=route_limits,
+        path_limits=path_limits,
     )
     # No second, legacy per-IP limiter here (audit FSA-005). `infrastructure.http_limits.
     # RateLimitMiddleware` keyed on `request.client.host`, which behind Railway's edge (and
