@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/aura_theme_v2.dart';
+import 'package:aura_client/core/files/file_details.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_add_menu.dart';
@@ -36,6 +37,11 @@ class _FakeClient extends ChatFilesClient {
   final removed = <String>[];
   final attached = <String>[];
   Object? attachError;
+  final anyTypes = <bool>[];
+  final reads = <int>[];
+
+  /// What `GET .../files/{id}` answers, a part at a time.
+  List<String> parts = const ['The notice period is two months.'];
 
   ChatFilesListing _listing() => ChatFilesListing(files: files, usedShare: 0.62, maxFiles: 3);
 
@@ -53,7 +59,18 @@ class _FakeClient extends ChatFilesClient {
   }
 
   @override
-  Future<ChatFilesListing> attach(String chat, String name, Uint8List bytes) async {
+  Future<ChatFileText> read(String chat, String fileId, {int offset = 0}) async {
+    reads.add(offset);
+    return ChatFileText(
+      file: files.firstWhere((f) => f.id == fileId),
+      text: parts[offset],
+      nextOffset: offset + 1 < parts.length ? offset + 1 : null,
+    );
+  }
+
+  @override
+  Future<ChatFilesListing> attach(String chat, String name, Uint8List bytes, {bool anyType = false}) async {
+    anyTypes.add(anyType);
     if (attachError != null) throw attachError!;
     attached.add(name);
     files = [...files, ChatFile(id: 'n${attached.length}', name: name, mode: ChatFileMode.whole)];
@@ -65,6 +82,26 @@ class _FakeClient extends ChatFilesClient {
       ChatFile(id: fileId, name: 'x', inKnowledge: true);
 }
 
+const _any = ChatFilesCapabilities(enabled: true, maxFileBytes: 25 * 1024 * 1024, maxFiles: 10, anyType: true, readsMedia: true);
+
+ChatFile _known(String id, String name, Map<String, Object?> details,
+        {String status = 'read', String state = 'ready', ChatFileMode mode = ChatFileMode.whole, int bytes = 2202010}) =>
+    ChatFile(
+        id: id, name: name, bytes: bytes, status: status, state: state, mode: mode,
+        details: FileDetails.fromJson(details));
+
+final _sixFiles = [
+  _known('a', 'Budget 2019.xls', {'type': 'xls', 'family': 'sheet', 'rows': 20000, 'totals': 2}, mode: ChatFileMode.parts),
+  _known('b', 'Team meeting.m4a', {'type': 'm4a', 'family': 'audio', 'seconds': 1860, 'progress_done': 12,
+      'progress_total': 30, 'progress_unit': 'minutes'}, status: 'unreadable', state: 'reading', mode: ChatFileMode.leftOut),
+  _known('c', 'Suppliers.rar', {'type': 'rar', 'family': 'archive', 'files': 23, 'files_read': 22, 'reason': 'members'},
+      status: 'partly_read'),
+  _known('d', 'Logo.fig', {'type': 'fig', 'family': 'design', 'reason': 'unsupported'},
+      status: 'unreadable', mode: ChatFileMode.leftOut),
+  _known('e', 'Invoice.pdf', {'type': 'exe', 'family': 'program', 'reason': 'program', 'claimed': 'pdf'},
+      status: 'unreadable', mode: ChatFileMode.leftOut),
+];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -74,6 +111,9 @@ void main() {
     Widget child, {
     ChatFilesCapabilities caps = _on,
     Locale locale = const Locale('en'),
+    List<ChatFile>? files,
+    VisionCapabilities vision =
+        const VisionCapabilities(enabled: true, available: true, maxImages: 2, maxImageBytes: 1024),
   }) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -84,13 +124,12 @@ void main() {
       overrides: [
         chatFilesClientProvider.overrideWith((ref) => client = _FakeClient(ref)),
         chatFilesCapabilitiesProvider.overrideWith((ref) async => caps),
-        visionCapabilitiesProvider.overrideWith(
-          (ref) async => const VisionCapabilities(enabled: true, available: true, maxImages: 2, maxImageBytes: 1024),
-        ),
+        visionCapabilitiesProvider.overrideWith((ref) async => vision),
       ],
     );
     addTearDown(container.dispose);
     container.read(chatFilesClientProvider);
+    if (files != null) client.files = files;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
@@ -275,6 +314,117 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(ar.chatFilesTitle), findsOneWidget);
       expect(Directionality.of(tester.element(find.text(ar.chatFilesTitle))), TextDirection.rtl);
+    });
+  });
+
+  group('any file type (ADR-095)', () {
+    testWidgets('every file says what it is and what AURA got from it', (tester) async {
+      await pump(tester, const ChatFilesSheet(conversationId: 'c'), caps: _any, files: _sixFiles);
+      for (final text in [
+        '2.1 MB · Excel 97', 'Read in parts. Totals cover all 20000 rows',
+        '2.1 MB · recording · 31 min', 'Listened to 12 of 30 min…',
+        '2.1 MB · 23 files', '22 read, 1 by name only',
+        '2.1 MB · Figma design', 'Name and details only',
+        '2.1 MB · Windows program', 'Not a PDF. AURA never opens programs',
+        en.chatFilesKeptNote,
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await tester.pumpWidget(const SizedBox()); // stops looking at the file being read
+    });
+
+    testWidgets('in Arabic', (tester) async {
+      await pump(tester, const ChatFilesSheet(conversationId: 'c'),
+          caps: _any, files: _sixFiles, locale: const Locale('ar'));
+      expect(find.text('سمعت 12 من 30 دقيقة…'), findsOneWidget);
+      expect(find.text('ده مش PDF. AURA عمره ما بيفتح برامج'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a file being read is looked at again until it is done', (tester) async {
+      final (_, client) = await pump(tester, const ChatFilesSheet(conversationId: 'c'), caps: _any, files: [_sixFiles[1]]);
+      expect(find.text('Listened to 12 of 30 min…'), findsOneWidget);
+      client.files = [_known('b', 'Team meeting.m4a', {'type': 'm4a', 'family': 'audio', 'seconds': 1860})];
+      await tester.pump(ChatFilesNotifier.pollEvery);
+      await tester.pump();
+      expect(find.text('Read in full'), findsOneWidget);
+      await tester.pump(ChatFilesNotifier.pollEvery * 3); // and no timer is left behind
+    });
+
+    testWidgets('a tap shows what was read, the next part on request, and saves it to Knowledge', (tester) async {
+      final (_, client) = await pump(tester, const ChatFilesSheet(conversationId: 'c'),
+          caps: _any, files: [_known('a', 'Lease.docx', {'type': 'docx', 'family': 'document'})]);
+      client.parts = const ['First part.', 'الجزء التاني.'];
+      await tester.tap(find.byKey(const ValueKey('chat-file-open-a')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.fileReadTitle), findsOneWidget);
+      expect(find.text('First part.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-file-read-more')));
+      await tester.pumpAndSettle();
+      final arabic = tester.widget<SelectableText>(find.byWidgetPredicate((w) => w is SelectableText && w.data == 'الجزء التاني.'));
+      expect(arabic.textDirection, TextDirection.rtl, reason: 'the file\'s direction, not the app\'s');
+      expect(find.byKey(const ValueKey('chat-file-read-more')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('chat-file-knowledge-a')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.chatFileSavedToKnowledge), findsOneWidget);
+    });
+
+    testWidgets('a file AURA cannot read says so, with a way to get it read, and offers nothing to save', (tester) async {
+      final (_, client) = await pump(tester, const ChatFilesSheet(conversationId: 'c'), caps: _any, files: _sixFiles.sublist(3));
+      await tester.tap(find.byKey(const ValueKey('chat-file-open-d')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.fileReadNothing), findsOneWidget);
+      expect(find.text('Figma design'), findsOneWidget);
+      expect(find.text(en.fileAdviceFigma), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(client.reads, isEmpty);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-file-open-e')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.fileReadProgramWarning('PDF')), findsOneWidget);
+    });
+
+    testWidgets('the + sheet says any file works, and a photo goes in as a file where no model sees pictures', (tester) async {
+      final (_, client) = await pump(
+        tester,
+        ChatAddMenu(
+          conversationId: 'c',
+          enabled: true,
+          pickImages: () async => [PlatformFile(name: 'sign.jpg', size: 3, bytes: Uint8List.fromList([1, 2, 3]))],
+        ),
+        caps: _any,
+        files: const [],
+        vision: const VisionCapabilities(enabled: false, available: false, maxImages: 0, maxImageBytes: 0),
+      );
+      await tester.tap(find.byKey(const ValueKey('chat-add-button')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.chatAddAnyFile(25)), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-add-image')));
+      await tester.pumpAndSettle();
+      expect(client.attached, ['sign.jpg']);
+      expect(client.anyTypes, [true], reason: 'this app can show a file known only by its name');
+    });
+
+    testWidgets('an older server keeps the screen it had', (tester) async {
+      final (_, client) = await pump(tester, const ChatFilesSheet(conversationId: 'c'));
+      expect(find.text(en.chatFileModeParts), findsOneWidget);
+      expect(find.text(en.chatFilesPrivacyNote), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-file-open-f1')), findsNothing);
+      expect(client.reads, isEmpty);
+    });
+
+    testWidgets('under an answer: a file that was still being read is named, a name-only one is not "no room"', (tester) async {
+      final meta = TurnMeta.decode(TurnMeta.fromJson({
+        'chat_files': [
+          {'id': 'b', 'name': 'Team meeting.m4a', 'mode': 'left_out', 'reason': 'reading'},
+          {'id': 'd', 'name': 'Logo.fig', 'mode': 'left_out', 'reason': 'name_only'},
+        ],
+      }).encode());
+      await pump(tester, TurnStatusRow(meta: meta));
+      expect(find.text(en.chatTurnFileReading('Team meeting.m4a')), findsOneWidget);
+      expect(find.text(en.chatTurnFilesNoRoom), findsNothing);
+      expect(chatFilesNote(en, meta), isNull);
     });
   });
 }

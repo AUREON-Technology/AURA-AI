@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ai/knowledge/knowledge_center.dart';
@@ -71,6 +73,12 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
   _PendingWrite? _pendingIngest;
   _PendingWrite? _pendingUpload;
 
+  /// How long between looks at a file the server is still reading.
+  @visibleForTesting
+  static Duration pollEvery = const Duration(seconds: 5);
+  Timer? _poll;
+  bool _reading = false;
+
   /// The key for this write: the pending one when [fingerprint] matches it, else a new one.
   static _PendingWrite _keyFor(_PendingWrite? pending, String fingerprint) {
     if (pending != null && pending.fingerprint == fingerprint) return pending;
@@ -114,6 +122,10 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
   /// Reports a 2xx outcome; returns whether the library changed and should be reloaded.
   bool _reportSaved(KnowledgeIngestResult result, {required bool pdf}) {
     final l10n = currentL10n;
+    if (result.beingRead) {
+      state = state.copyWith(ingestMessage: l10n.libraryUploadReading, ingestError: false);
+      return true;
+    }
     switch (result.skippedReason) {
       case null || '':
         final saved = pdf ? l10n.knowledgeUploaded : l10n.knowledgeSaved;
@@ -154,6 +166,10 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     _generation++;
     _pendingIngest = null;
     _pendingUpload = null;
+    // Files being read are looked at again only while a screen shows them.
+    ref.onDispose(() => _poll?.cancel());
+    ref.onCancel(() => _poll?.cancel());
+    ref.onResume(_watchReading);
     Future.microtask(refresh);
     return const KnowledgeUiState(loading: true);
   }
@@ -180,10 +196,22 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
       }
       if (!_current(generation)) return;
       state = state.copyWith(loading: false, documents: docs, cag: cag);
+      _reading = docs.any((d) => d.isReading);
+      _watchReading();
     } catch (e) {
       if (!_current(generation)) return;
+      // The list on screen stays while a file in it is being read, and is looked at again.
+      if (_reading) {
+        state = state.copyWith(loading: false);
+        return _watchReading();
+      }
       state = state.copyWith(loading: false, error: AuraFailure.from(e));
     }
+  }
+
+  void _watchReading() {
+    _poll?.cancel();
+    if (_reading) _poll = Timer(pollEvery, () => unawaited(refresh()));
   }
 
   /// Whether the server now holds the text (or already did): what was typed can go.

@@ -3,6 +3,7 @@
 /// desktop app's New build page.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/files/file_words.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -39,13 +41,20 @@ class TaskFile {
   /// cause is not known more precisely than "failed".
   String? error;
 
-  bool get uploading => uploaded == null && !failed;
+  /// Not ready to be named in a build yet: on its way, or still being read by the server.
+  bool get uploading => !failed && (uploaded == null || reading);
+
+  bool get reading => uploaded?.state == 'reading';
 }
 
 /// The picked files and their uploads. Tells its listeners at every step.
 class TaskFiles extends ChangeNotifier {
   final List<TaskFile> files = [];
   bool _disposed = false;
+
+  /// How long between looks at a file the server is still reading.
+  @visibleForTesting
+  static Duration pollEvery = const Duration(seconds: 4);
 
   bool get uploading => files.any((f) => f.uploading);
 
@@ -76,6 +85,20 @@ class TaskFiles extends ChangeNotifier {
     await add(ref, l10n, await ref.read(projectFilePickerProvider)());
   }
 
+  /// Follows a file the server is still reading until it is done or taken off the list.
+  Future<void> _follow(Future<TaskAttachment> Function(String id) look, TaskFile file) async {
+    while (file.reading) {
+      await Future<void>.delayed(pollEvery);
+      if (_disposed || !files.contains(file)) return;
+      try {
+        file.uploaded = await look(file.uploaded!.id);
+        _changed();
+      } catch (_) {
+        // Offline for a moment: looked at again.
+      }
+    }
+  }
+
   Future<void> add(WidgetRef ref, AppLocalizations l10n, List<(String, Uint8List)> picked) async {
     for (final (name, bytes) in picked) {
       if (_disposed) return;
@@ -91,6 +114,7 @@ class TaskFiles extends ChangeNotifier {
       ..error = null;
     _changed();
     final send = ref.read(taskAttachmentUploaderProvider);
+    final look = ref.read(taskAttachmentReaderProvider);
     // Said before sending: a file over the limit would be refused by the gateway (or by nginx before
     // it) after the whole upload, with nothing the person could act on.
     final limit = await ref.read(taskAttachmentLimitProvider.future);
@@ -98,6 +122,7 @@ class TaskFiles extends ChangeNotifier {
     try {
       file.uploaded = await send(file.name, file.bytes);
       _changed();
+      unawaited(_follow(look, file));
     } catch (error) {
       // 413 is nginx's answer to a body over its cap; a 422 with `limit_bytes` is the gateway's.
       final reported = error is AuraApiError ? error.details['limit_bytes'] : null;
@@ -136,13 +161,30 @@ class TaskFileRow extends StatelessWidget {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final status = file.uploaded?.status;
+    final details = file.uploaded?.details;
+    final known = details != null && details.isKnown;
+    final byName = known && details.family == 'archive' ? details.files - details.filesRead : 0;
     final (icon, color, word) = file.failed
         ? (Icons.error_outline, palette.danger, l10n.attachStatusFailed)
         : file.uploading
-            ? (Icons.upload_outlined, palette.textSecondary, l10n.attachStatusUploading)
+            ? (
+                Icons.upload_outlined,
+                palette.textSecondary,
+                // Arrived, and the server is still at it: how far it has got.
+                known ? fileReadState(l10n, '', details, state: 'reading').text : l10n.attachStatusUploading,
+              )
             : switch (status) {
                 'read' => (Icons.check_circle_outline, palette.success, l10n.attachStatusRead),
-                'partly_read' => (Icons.rule, palette.warning, l10n.attachStatusPartly),
+                'partly_read' => (
+                    Icons.rule,
+                    palette.warning,
+                    byName > 0 ? l10n.attachPartlyByName(byName) : l10n.attachStatusPartly,
+                  ),
+                _ when known => (
+                    Icons.visibility_off_outlined,
+                    palette.warning,
+                    fileReadState(l10n, 'unreadable', details, state: file.uploaded!.state).text,
+                  ),
                 _ => (Icons.visibility_off_outlined, palette.warning, l10n.attachStatusUnreadable),
               };
     return Padding(
@@ -157,11 +199,27 @@ class TaskFileRow extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: color),
                 const SizedBox(width: AuraSpacing.xs),
-                Expanded(child: Text(file.name, overflow: TextOverflow.ellipsis)),
-                Text(word, key: ValueKey('new-project-file-${file.name}-status'), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(file.name, overflow: TextOverflow.ellipsis),
+                      if (known)
+                        Text(fileTypeLine(l10n, details),
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AuraSpacing.sm),
+                Flexible(
+                  child: Text(word,
+                      key: ValueKey('new-project-file-${file.name}-status'),
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
+                ),
                 if (file.failed)
                   IconButton(tooltip: l10n.attachRetry, icon: const Icon(Icons.refresh), onPressed: onRetry),
-                IconButton(tooltip: l10n.attachRemove, icon: const Icon(Icons.close), onPressed: file.uploading ? null : onRemove),
+                IconButton(tooltip: l10n.attachRemove, icon: const Icon(Icons.close), onPressed: file.uploading && !file.reading ? null : onRemove),
               ],
             ),
             if (file.error != null)

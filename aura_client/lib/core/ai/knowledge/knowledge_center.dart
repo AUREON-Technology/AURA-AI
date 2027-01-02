@@ -70,6 +70,15 @@ class KnowledgeCenter {
   /// server accepts is never refused here because of a fixed client-side constant. Any failure
   /// keeps the current value: the server enforces the limit regardless. Waits at most
   /// [capabilitiesTimeout], or [operationTimeout] if that is shorter.
+  /// Whether this server takes every file type and can keep one it can't read by its name (ADR-095).
+  bool _anyType = false;
+
+  /// What may be uploaded here, asked before the file picker opens so it can offer the right files.
+  Future<({bool anyType, int maxBytes})> uploadRules() async {
+    await _ensureServerLimit(uploadTimeout);
+    return (anyType: _anyType, maxBytes: _maxDocumentBytes);
+  }
+
   Future<void> _ensureServerLimit(Duration operationTimeout) async {
     if (_limitFromServer) return;
     try {
@@ -92,6 +101,7 @@ class KnowledgeCenter {
         _maxDocumentBytes = limit.toInt();
         _limitFromServer = true;
       }
+      _anyType = knowledge is Map<String, dynamic> && knowledge['any_type'] == true;
     } catch (e) {
       debugPrint('KnowledgeCenter: upload limit unavailable, using $_maxDocumentBytes: $e');
     }
@@ -298,6 +308,7 @@ class KnowledgeCenter {
         skippedReason: map['skipped_reason']?.toString(),
         documentId: map['document_id']?.toString(),
         searchable: map['searchable'] is bool ? map['searchable'] as bool : null,
+        beingRead: status == 202 && map['reading'] is Map,
       );
     }
     final error = AuraApiError.fromResponse(statusCode: status, body: response.body);
@@ -352,7 +363,8 @@ class KnowledgeCenter {
     }
   }
 
-  /// Uploads a raw PDF to `/documents/upload` (Phase F1) -- text and scanned pages alike, with
+  /// Uploads a file to `/documents/upload`: a PDF, text and scanned pages alike (Phase F1), or on a
+  /// server that says so any other type (ADR-095), with
   /// OCR applied server-side when the deployment has an OCR engine configured. Unlike
   /// [ingestDocumentResult], this sends bytes as multipart form data, not JSON, so it builds its
   /// own request rather than going through [_sendAuthenticated].
@@ -380,7 +392,7 @@ class KnowledgeCenter {
     final client = _http ?? ownClient!;
     Future<http.StreamedResponse> send() async {
       final token = await tokens.getValidAccessToken();
-      final uri = Uri.parse("$_backendUrl/documents/upload");
+      final uri = Uri.parse('$_backendUrl/documents/upload${_anyType ? '?any_type=true' : ''}');
       final request = http.MultipartRequest('POST', uri)
         ..fields['title'] = title
         ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
@@ -425,7 +437,14 @@ class KnowledgeCenter {
     const maxPages = 1000; // a guard against a server that ignores offset
     final documents = <KnowledgeDocument>[];
     for (var page = 0; page < maxPages; page++) {
-      final raw = await _listPage(limit: listPageSize, offset: page * listPageSize);
+      final answer = await _listPage(limit: listPageSize, offset: page * listPageSize);
+      if (page == 0) {
+        // Files still being read come first: they are what the person just added.
+        documents.addAll(answer.reading
+            .map((item) => KnowledgeDocument.pending(Map<String, dynamic>.from(item)))
+            .where((d) => d.id.isNotEmpty));
+      }
+      final raw = answer.documents;
       documents.addAll(
         raw
             .map((item) => KnowledgeDocument.fromJson(Map<String, dynamic>.from(item)))
@@ -436,7 +455,7 @@ class KnowledgeCenter {
     return documents;
   }
 
-  Future<List<Map>> _listPage({required int limit, required int offset}) async {
+  Future<({List<Map> documents, List<Map> reading})> _listPage({required int limit, required int offset}) async {
     final response = await _send('GET', '/documents?limit=$limit&offset=$offset');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuraApiError.fromResponse(
@@ -446,8 +465,11 @@ class KnowledgeCenter {
     }
     final parsed = jsonDecode(response.body);
     final list = parsed is Map ? parsed['documents'] : parsed;
-    if (list is! List) return const [];
-    return list.whereType<Map>().toList();
+    final reading = parsed is Map ? parsed['reading'] : null;
+    return (
+      documents: list is List ? list.whereType<Map>().toList() : const <Map>[],
+      reading: reading is List ? reading.whereType<Map>().toList() : const <Map>[],
+    );
   }
 
   Future<void> deleteDocument(String documentId) async {
