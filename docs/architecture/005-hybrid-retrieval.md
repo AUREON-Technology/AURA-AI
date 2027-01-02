@@ -124,6 +124,13 @@ and that document's facts were lost until it changed again. Each write to the gr
 lock for its own transaction, first thing. Only writes of the same owner wait, and reads never do. Sorting the rows
 instead was tried and still lost names, because an entity's key can depend on what the other writer just merged.
 
+**A name ends where its line does (2027-01-02).** The rule extractor's patterns let a name run over a line break or a
+tab, so two headings, list items or table cells came out as one name with a control character in it. Validation refused
+it, rightly, and both names were lost: in the refresh of 2027-01-02 that was about one candidate in nine. The space
+inside a name is now a space on the same line. Two things may still wrap, because neither can end there: a name after
+its connector ("Bank of / England") and a prose date. A document that is already in the graph gains its missing names
+only when it is read again, since the nightly check looks for documents with no current fact at all.
+
 **What is lost is read again.** `knowledge/graph_catch_up.py` runs each night after the vector reconciler. It compares
 the active document versions with the ones the graph's current facts rest on, reads the missing ones again from their
 stored chunks through the same pipeline, and retires what an older version still says. It uses the configured

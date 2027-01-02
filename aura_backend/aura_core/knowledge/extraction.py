@@ -34,10 +34,17 @@ __all__ = ["RuleEntityExtractor", "LLMEntityExtractor", "CompositeExtractor"]
 logger = get_logger("knowledge.extraction")
 
 
+# The space inside a name: never a line break or a tab. A heading, a list item or a table cell ends
+# where its line does, so "Cairo University" above "Faculty of Science" is two names. ``\s`` read
+# them as one name with a line break in it, which the pipeline refuses, and both were lost.
+_GAP = r"[^\S\t\n\r\f\v\x1c-\x1f\x85\u2028\u2029]+"
+# After a connector the name cannot end ("Bank of"), so there a wrapped line goes on.
+_WRAP = rf"(?:{_GAP}|[^\S\n]*\n[^\S\n]*)"
+
 # Sequences of capitalised words, allowing internal lowercase connectors ("Bank of England").
 _PROPER_NOUN = re.compile(
-    r"\b([A-Z][a-zA-Z'’\-]+(?:\s+(?:of|the|and|for|de|van|von|al)\s+[A-Z][a-zA-Z'’\-]+|"
-    r"\s+[A-Z][a-zA-Z'’\-]+){0,4})\b"
+    rf"\b([A-Z][a-zA-Z'’\-]+(?:{_GAP}(?:of|the|and|for|de|van|von|al){_WRAP}[A-Z][a-zA-Z'’\-]+|"
+    rf"{_GAP}[A-Z][a-zA-Z'’\-]+){{0,4}})\b"
 )
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 _URL = re.compile(r"https?://[^\s<>\"')]+")
@@ -76,22 +83,22 @@ _SENTENCE_STARTERS = frozenset(
     By In On To Of With From Into Over Under Above Below About Between Among Through""".split()
 )
 
-_RELATION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+(?:is|was)\s+(?:the\s+)?"
-                r"(?:CEO|CTO|CFO|COO|director|manager|head|lead|founder|president|chair)\s+of\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "leads"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+works?\s+(?:at|for)\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "works_at"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+(?:is|are)\s+(?:located|based)\s+in\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "located_in"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+(?:acquired|bought|purchased)\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "acquired"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+(?:owns|manages|operates)\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "manages"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+reports?\s+to\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "reports_to"),
-    (re.compile(r"(?P<s>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)\s+depends?\s+on\s+"
-                r"(?P<o>[A-Z][\w'’\-]*(?:\s+[A-Z][\w'’\-]*)*)"), "depends_on"),
+#: The two names of a relation. The words between them may wrap onto the next line; a name may not.
+_SUBJECT = rf"(?P<s>[A-Z][\w'’\-]*(?:{_GAP}[A-Z][\w'’\-]*)*)"
+_OBJECT = rf"(?P<o>[A-Z][\w'’\-]*(?:{_GAP}[A-Z][\w'’\-]*)*)"
+
+_RELATION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"{_SUBJECT}\s+{words}\s+{_OBJECT}"), predicate)
+    for words, predicate in (
+        (r"(?:is|was)\s+(?:the\s+)?"
+         r"(?:CEO|CTO|CFO|COO|director|manager|head|lead|founder|president|chair)\s+of", "leads"),
+        (r"works?\s+(?:at|for)", "works_at"),
+        (r"(?:is|are)\s+(?:located|based)\s+in", "located_in"),
+        (r"(?:acquired|bought|purchased)", "acquired"),
+        (r"(?:owns|manages|operates)", "manages"),
+        (r"reports?\s+to", "reports_to"),
+        (r"depends?\s+on", "depends_on"),
+    )
 )
 
 
@@ -124,7 +131,8 @@ class RuleEntityExtractor:
         relations: list[Relation] = []
 
         def add_entity(name: str, entity_type: str, confidence_note: str = "") -> Entity | None:
-            cleaned = name.strip(" .,:;()[]\"'")
+            # A date, or a name after its connector, may be wrapped over two lines.
+            cleaned = " ".join(name.split()).strip(" .,:;()[]\"'")
             if len(cleaned) < self._min_length or len(entities) >= self._max_entities:
                 return None
             if cleaned.split()[0] in _SENTENCE_STARTERS and len(cleaned.split()) == 1:
