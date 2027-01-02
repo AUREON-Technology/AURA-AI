@@ -640,7 +640,7 @@ class MySqlConnector:
                                       catalog_extractor=CATALOG_EXTRACTOR, profile_extractor=PROFILE_EXTRACTOR)
 
     async def read(self, template: ReadTemplate, arguments: Mapping[str, Any],
-                   identity: CallerIdentity | None = None) -> list[dict[str, Any]]:
+                   identity: CallerIdentity | None = None, *, timezone: str | None = None) -> list[dict[str, Any]]:
         raise ToolExecutionError("templated reads are not available for MySQL yet", tool=template.id)
 
     async def aclose(self) -> None:

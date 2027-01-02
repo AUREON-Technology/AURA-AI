@@ -38,6 +38,7 @@ from aura_core.domain.templates import (
     SqlFilter,
     SqlSelect,
     TemplateKind,
+    _folded,
     render_http,
     render_sql,
 )
@@ -233,10 +234,13 @@ HOSTILE = [
 class TestTemplates:
     def test_sql_is_quoted_bound_and_bounded(self) -> None:
         rendered = render_sql(_search_template(), {"query": "ann", "limit": 5})
+        searched = 'concat_ws(chr(10), "full_name"::text, "email"::text)'
         assert rendered.text == (
             'SELECT "full_name" AS "full_name", "id" AS "id" FROM "public"."odd""name" '
-            'WHERE ("status" = $1 OR $1 IS NULL) AND (strpos(lower("full_name"::text), lower($2::text)) > 0 '
-            'OR strpos(lower("email"::text), lower($2::text)) > 0) ORDER BY "id" '
+            'WHERE ("status" = $1 OR $1 IS NULL) AND $2::text ~ \'[^[:space:]]\' AND NOT EXISTS (SELECT 1 FROM '
+            f"regexp_split_to_table({_folded('$2::text')}, '[[:space:]]+') AS w(word) WHERE "
+            f"strpos({_folded(searched)}, w.word) = 0) "
+            'ORDER BY "id" '
             "LIMIT LEAST(COALESCE($3::int, 50), 50)"
         )
         assert rendered.values == (None, "ann", 5)

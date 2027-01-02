@@ -3,6 +3,10 @@
     "agents": [
       {
         "capabilities": [
+          "entity.figures@hr-db:table:public.assets",
+          "entity.figures@hr-db:table:public.attendance",
+          "entity.figures@hr-db:table:public.employees",
+          "entity.figures@hr-db:table:public.leave_requests",
           "entity.list_filtered@hr-db:table:public.assets",
           "entity.list_filtered@hr-db:table:public.attendance",
           "entity.list_filtered@hr-db:table:public.employees",
@@ -37,6 +41,10 @@
         "risk_ceiling": "personal",
         "tool_budget": 8,
         "tools": [
+          "figures_assets",
+          "figures_attendance",
+          "figures_employees",
+          "figures_leave_requests",
           "list_assets",
           "list_attendance",
           "list_employees",
@@ -67,6 +75,8 @@
       },
       {
         "capabilities": [
+          "entity.figures@hr-db:table:public.employees",
+          "entity.figures@hr-db:table:public.leave_requests",
           "entity.list_filtered@hr-db:table:public.employees",
           "entity.list_filtered@hr-db:table:public.leave_requests",
           "entity.lookup@hr-db:table:public.departments",
@@ -94,6 +104,8 @@
         "role": "hr-db:role:hr_manager",
         "tool_budget": 8,
         "tools": [
+          "figures_employees",
+          "figures_leave_requests",
           "list_employees",
           "list_leave_requests",
           "lookup_departments",
@@ -116,6 +128,10 @@
       },
       {
         "capabilities": [
+          "entity.figures@hr-db:table:public.assets",
+          "entity.figures@hr-db:table:public.attendance",
+          "entity.figures@hr-db:table:public.employees",
+          "entity.figures@hr-db:table:public.leave_requests",
           "entity.list_filtered@hr-db:table:public.assets",
           "entity.list_filtered@hr-db:table:public.attendance",
           "entity.list_filtered@hr-db:table:public.employees",
@@ -151,6 +167,10 @@
         "role": "hr-db:role:hr_viewer",
         "tool_budget": 8,
         "tools": [
+          "figures_assets",
+          "figures_attendance",
+          "figures_employees",
+          "figures_leave_requests",
           "list_assets",
           "list_attendance",
           "list_employees",
@@ -181,6 +201,51 @@
       }
     ],
     "capabilities": [
+      {
+        "evidence": [
+          "hr-db:table:public.assets",
+          "hr-db:column:public.assets.assigned_to",
+          "hr-db:column:public.assets.kind"
+        ],
+        "id": "entity.figures",
+        "target": "hr-db:table:public.assets"
+      },
+      {
+        "evidence": [
+          "hr-db:table:public.attendance",
+          "hr-db:column:public.attendance.check_in",
+          "hr-db:column:public.attendance.check_out",
+          "hr-db:column:public.attendance.employee_id",
+          "hr-db:column:public.attendance.work_date"
+        ],
+        "id": "entity.figures",
+        "target": "hr-db:table:public.attendance"
+      },
+      {
+        "evidence": [
+          "hr-db:table:public.employees",
+          "hr-db:column:public.employees.department_id",
+          "hr-db:column:public.employees.hired_on",
+          "hr-db:column:public.employees.manager_id",
+          "hr-db:column:public.employees.status"
+        ],
+        "id": "entity.figures",
+        "target": "hr-db:table:public.employees"
+      },
+      {
+        "evidence": [
+          "hr-db:table:public.leave_requests",
+          "hr-db:column:public.leave_requests.approved_by",
+          "hr-db:column:public.leave_requests.employee_id",
+          "hr-db:column:public.leave_requests.ends_on",
+          "hr-db:column:public.leave_requests.leave_type",
+          "hr-db:column:public.leave_requests.requested_at",
+          "hr-db:column:public.leave_requests.starts_on",
+          "hr-db:column:public.leave_requests.status"
+        ],
+        "id": "entity.figures",
+        "target": "hr-db:table:public.leave_requests"
+      },
       {
         "evidence": [
           "hr-db:table:public.assets",
@@ -506,6 +571,30 @@
     "security": {
       "permission_map": [
         {
+          "capability": "entity.figures@hr-db:table:public.assets",
+          "role": "hr-db:role:hr_viewer"
+        },
+        {
+          "capability": "entity.figures@hr-db:table:public.attendance",
+          "role": "hr-db:role:hr_viewer"
+        },
+        {
+          "capability": "entity.figures@hr-db:table:public.employees",
+          "role": "hr-db:role:hr_manager"
+        },
+        {
+          "capability": "entity.figures@hr-db:table:public.employees",
+          "role": "hr-db:role:hr_viewer"
+        },
+        {
+          "capability": "entity.figures@hr-db:table:public.leave_requests",
+          "role": "hr-db:role:hr_manager"
+        },
+        {
+          "capability": "entity.figures@hr-db:table:public.leave_requests",
+          "role": "hr-db:role:hr_viewer"
+        },
+        {
           "capability": "entity.list_filtered@hr-db:table:public.assets",
           "role": "hr-db:role:hr_viewer"
         },
@@ -687,6 +776,334 @@
       {
         "connector": "hr-db",
         "http": null,
+        "id": "figures_assets",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "kind",
+              "unit": null,
+              "value": "kind"
+            },
+            {
+              "column": "assigned_to",
+              "unit": null,
+              "value": "assigned_to"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "kind",
+              "op": "same_word",
+              "optional": true,
+              "param": "kind"
+            },
+            {
+              "cast": null,
+              "column": "assigned_to",
+              "op": "eq",
+              "optional": true,
+              "param": "assigned_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "public",
+          "table": "assets"
+        }
+      },
+      {
+        "connector": "hr-db",
+        "http": null,
+        "id": "figures_attendance",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "work_date",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "work_date",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "work_date",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "employee_id",
+              "unit": null,
+              "value": "employee_id"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "employee_id",
+              "op": "eq",
+              "optional": true,
+              "param": "employee_id"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "work_date",
+              "op": "gte",
+              "optional": true,
+              "param": "work_date_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "work_date",
+              "op": "lte",
+              "optional": true,
+              "param": "work_date_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "public",
+          "table": "attendance"
+        }
+      },
+      {
+        "connector": "hr-db",
+        "http": null,
+        "id": "figures_employees",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "hired_on",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "hired_on",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "hired_on",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "full_name",
+              "unit": null,
+              "value": "full_name"
+            },
+            {
+              "column": "department_id",
+              "unit": null,
+              "value": "department_id"
+            },
+            {
+              "column": "manager_id",
+              "unit": null,
+              "value": "manager_id"
+            },
+            {
+              "column": "status",
+              "unit": null,
+              "value": "status"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
+            {
+              "cast": null,
+              "column": "department_id",
+              "op": "eq",
+              "optional": true,
+              "param": "department_id"
+            },
+            {
+              "cast": null,
+              "column": "manager_id",
+              "op": "eq",
+              "optional": true,
+              "param": "manager_id"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "hired_on",
+              "op": "gte",
+              "optional": true,
+              "param": "hired_on_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "hired_on",
+              "op": "lte",
+              "optional": true,
+              "param": "hired_on_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "public",
+          "table": "employees"
+        }
+      },
+      {
+        "connector": "hr-db",
+        "http": null,
+        "id": "figures_leave_requests",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "starts_on",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "starts_on",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "starts_on",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "employee_id",
+              "unit": null,
+              "value": "employee_id"
+            },
+            {
+              "column": "leave_type",
+              "unit": null,
+              "value": "leave_type"
+            },
+            {
+              "column": "status",
+              "unit": null,
+              "value": "status"
+            },
+            {
+              "column": "approved_by",
+              "unit": null,
+              "value": "approved_by"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
+            {
+              "cast": null,
+              "column": "leave_type",
+              "op": "same_word",
+              "optional": true,
+              "param": "leave_type"
+            },
+            {
+              "cast": null,
+              "column": "employee_id",
+              "op": "eq",
+              "optional": true,
+              "param": "employee_id"
+            },
+            {
+              "cast": null,
+              "column": "approved_by",
+              "op": "eq",
+              "optional": true,
+              "param": "approved_by"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "starts_on",
+              "op": "gte",
+              "optional": true,
+              "param": "starts_on_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "starts_on",
+              "op": "lte",
+              "optional": true,
+              "param": "starts_on_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "public",
+          "table": "leave_requests"
+        }
+      },
+      {
+        "connector": "hr-db",
+        "http": null,
         "id": "list_assets",
         "kind": "sql",
         "sql": {
@@ -710,11 +1127,12 @@
               "name": "assigned_to"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
               "column": "kind",
-              "op": "eq",
+              "op": "same_word",
               "optional": true,
               "param": "kind"
             },
@@ -766,6 +1184,7 @@
               "name": "check_out"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
@@ -793,6 +1212,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "work_date",
             "id"
           ],
           "schema": "public",
@@ -837,7 +1257,15 @@
               "name": "status"
             }
           ],
+          "descending": true,
           "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
             {
               "cast": null,
               "column": "department_id",
@@ -851,13 +1279,6 @@
               "op": "eq",
               "optional": true,
               "param": "manager_id"
-            },
-            {
-              "cast": null,
-              "column": "status",
-              "op": "eq",
-              "optional": true,
-              "param": "status"
             },
             {
               "cast": "timestamptz",
@@ -878,6 +1299,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "hired_on",
             "id"
           ],
           "schema": "public",
@@ -926,27 +1348,28 @@
               "name": "requested_at"
             }
           ],
+          "descending": true,
           "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
+            {
+              "cast": null,
+              "column": "leave_type",
+              "op": "same_word",
+              "optional": true,
+              "param": "leave_type"
+            },
             {
               "cast": null,
               "column": "employee_id",
               "op": "eq",
               "optional": true,
               "param": "employee_id"
-            },
-            {
-              "cast": null,
-              "column": "leave_type",
-              "op": "eq",
-              "optional": true,
-              "param": "leave_type"
-            },
-            {
-              "cast": null,
-              "column": "status",
-              "op": "eq",
-              "optional": true,
-              "param": "status"
             },
             {
               "cast": null,
@@ -974,6 +1397,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "starts_on",
             "id"
           ],
           "schema": "public",
@@ -1965,6 +2389,466 @@
     ],
     "tools": [
       {
+        "capability": "entity.figures@hr-db:table:public.assets",
+        "connector": "hr-db",
+        "description": "Count Assets records and add up their numbers, between dates.",
+        "name": "figures_assets",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose kind equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "kind",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose assigned_to equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "assigned_to",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "kind",
+              "assigned_to"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_assets"
+      },
+      {
+        "capability": "entity.figures@hr-db:table:public.attendance",
+        "connector": "hr-db",
+        "description": "Count Attendance records and add up their numbers, between dates.",
+        "name": "figures_attendance",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose employee_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "employee_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with work_date on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "work_date_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with work_date on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "work_date_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "employee_id"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_attendance"
+      },
+      {
+        "capability": "entity.figures@hr-db:table:public.employees",
+        "connector": "hr-db",
+        "description": "Count Employees records and add up their numbers, between dates.",
+        "name": "figures_employees",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose status equals this. One of: active, on_leave, terminated.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "status",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose department_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "department_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records whose manager_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "manager_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with hired_on on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "hired_on_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with hired_on on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "hired_on_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "full_name",
+              "department_id",
+              "manager_id",
+              "status"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_employees"
+      },
+      {
+        "capability": "entity.figures@hr-db:table:public.leave_requests",
+        "connector": "hr-db",
+        "description": "Count Leave requests records and add up their numbers, between dates.",
+        "name": "figures_leave_requests",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose status equals this. One of: pending, approved, rejected, cancelled.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "status",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose leave_type equals this. One of: annual, sick, unpaid, parental.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "leave_type",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose employee_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "employee_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records whose approved_by equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "approved_by",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with starts_on on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "starts_on_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with starts_on on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "starts_on_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "employee_id",
+              "leave_type",
+              "status",
+              "approved_by"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_leave_requests"
+      },
+      {
         "capability": "entity.list_filtered@hr-db:table:public.assets",
         "connector": "hr-db",
         "description": "List Assets records, optionally filtered.",
@@ -2174,6 +3058,19 @@
         "parameters": [
           {
             "default": null,
+            "description": "Only records whose status equals this. One of: active, on_leave, terminated.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "status",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
             "description": "Only records whose department_id equals this.",
             "enum": null,
             "format": null,
@@ -2197,19 +3094,6 @@
             "name": "manager_id",
             "required": false,
             "type": "integer"
-          },
-          {
-            "default": null,
-            "description": "Only records whose status equals this. One of: active, on_leave, terminated.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": 256,
-            "maximum": null,
-            "minimum": null,
-            "name": "status",
-            "required": false,
-            "type": "string"
           },
           {
             "default": null,
@@ -2301,16 +3185,16 @@
         "parameters": [
           {
             "default": null,
-            "description": "Only records whose employee_id equals this.",
+            "description": "Only records whose status equals this. One of: pending, approved, rejected, cancelled.",
             "enum": null,
             "format": null,
             "item_type": null,
-            "max_length": null,
+            "max_length": 256,
             "maximum": null,
             "minimum": null,
-            "name": "employee_id",
+            "name": "status",
             "required": false,
-            "type": "integer"
+            "type": "string"
           },
           {
             "default": null,
@@ -2327,16 +3211,16 @@
           },
           {
             "default": null,
-            "description": "Only records whose status equals this. One of: pending, approved, rejected, cancelled.",
+            "description": "Only records whose employee_id equals this.",
             "enum": null,
             "format": null,
             "item_type": null,
-            "max_length": 256,
+            "max_length": null,
             "maximum": null,
             "minimum": null,
-            "name": "status",
+            "name": "employee_id",
             "required": false,
-            "type": "string"
+            "type": "integer"
           },
           {
             "default": null,
@@ -3749,6 +4633,46 @@
       "views": [
         {
           "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_assets",
+          "title": "Assets — summary",
+          "tool": "figures_assets",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_attendance",
+          "title": "Attendance — summary",
+          "tool": "figures_attendance",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_employees",
+          "title": "Employees — summary",
+          "tool": "figures_employees",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_leave_requests",
+          "title": "Leave requests — summary",
+          "tool": "figures_leave_requests",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
             "assigned_to",
             "id",
             "kind",
@@ -4135,7 +5059,7 @@
       }
     ]
   },
-  "digest": "sha256:d3f6ec82927eb739ae8b6ae8750913c6ddbd99ba67ec162304fbc8e5b24bdda0",
+  "digest": "sha256:c9aacacdaf7290e00e9e4873ef3377a613903d894c26879aca901dd8ac1c1723",
   "dropped": [
     {
       "key": "entity.list_filtered@hr-api:schema:\"Employee\"",
@@ -4246,6 +5170,70 @@
   "suites": [
     {
       "cases": [
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_assets"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_assets",
+          "kind": "tool_contract",
+          "query": "Count Assets records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_assets"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_attendance"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_attendance",
+          "kind": "tool_contract",
+          "query": "Count Attendance records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_attendance"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_employees"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_employees",
+          "kind": "tool_contract",
+          "query": "Count Employees records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_employees"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_leave_requests"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_leave_requests",
+          "kind": "tool_contract",
+          "query": "Count Leave requests records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_leave_requests"
+        },
         {
           "agent": "project",
           "arguments": {},
@@ -4709,6 +5697,8 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_assets",
+            "figures_attendance",
             "list_assets",
             "list_assets_by_assigned_to",
             "list_attendance",
@@ -4720,7 +5710,7 @@
           ],
           "id": "permission.role_hr_manager",
           "kind": "permission_denied",
-          "query": "List Assets records, optionally filtered.",
+          "query": "Count Assets records and add up their numbers, between dates.",
           "should_refuse": true,
           "tags": [
             "grant"
@@ -4738,6 +5728,10 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_assets",
+            "figures_attendance",
+            "figures_employees",
+            "figures_leave_requests",
             "list_assets",
             "list_attendance",
             "list_employees",
@@ -4777,6 +5771,8 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_employees",
+            "figures_leave_requests",
             "list_employees",
             "list_leave_requests",
             "lookup_departments",
@@ -4808,6 +5804,10 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_assets",
+            "figures_attendance",
+            "figures_employees",
+            "figures_leave_requests",
             "list_assets",
             "list_attendance",
             "list_employees",
@@ -4872,6 +5872,8 @@
             "list_employees"
           ],
           "forbidden_tools": [
+            "figures_assets",
+            "figures_attendance",
             "list_assets",
             "list_assets_by_assigned_to",
             "list_attendance",

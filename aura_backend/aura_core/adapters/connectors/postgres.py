@@ -232,7 +232,7 @@ class PostgresConnector:
         return artifacts_from_catalog(self.descriptor.id, snapshot, budget)
 
     async def read(self, template: ReadTemplate, arguments: Mapping[str, Any],
-                   identity: CallerIdentity | None = None) -> list[dict[str, Any]]:
+                   identity: CallerIdentity | None = None, *, timezone: str | None = None) -> list[dict[str, Any]]:
         """Execute one compiled template (AP7): read-only transaction, statement timeout, the
         domain renderer only, rows converted to JSON types and capped at ``row_cap``."""
         if template.kind is not TemplateKind.SQL or template.connector != self.descriptor.id:
@@ -250,6 +250,8 @@ class PostgresConnector:
                 # Literal SQL with a bound value (test_no_freeform_sql): transaction-local timeout.
                 await conn.execute("SELECT set_config('statement_timeout', $1, true)",
                                    str(int(self.descriptor.timeout_s * 1000)))
+                if timezone is not None:
+                    await conn.execute("SELECT set_config('TimeZone', $1, true)", timezone)
                 rows = await conn.fetch(rendered.text, *rendered.values)
         except asyncpg.QueryCanceledError:
             raise ToolExecutionError("the query took too long and was cancelled", tool=template.id) from None

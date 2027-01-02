@@ -354,6 +354,38 @@
       },
       "description": "Generated suites (AP6) and the minimum pass rate each must reach to deploy (AP8)."
     },
+    "GroupChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "day",
+                "month",
+                "year"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "column"
+      ],
+      "description": "One way a totals read may be split: a column, or a period of a date column. ``value`` is what the argument says to pick it; the column itself is fixed here, never named by an argument."
+    },
     "HttpGet": {
       "type": "object",
       "additionalProperties": false,
@@ -698,7 +730,8 @@
             "eq",
             "contains",
             "gte",
-            "lte"
+            "lte",
+            "same_word"
           ]
         },
         "param": {
@@ -777,6 +810,35 @@
           "type": "integer"
         },
         "limit_param": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "descending": {
+          "type": "boolean"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupChoice"
+          }
+        },
+        "choice_param": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rank_param": {
           "anyOf": [
             {
               "type": "string"

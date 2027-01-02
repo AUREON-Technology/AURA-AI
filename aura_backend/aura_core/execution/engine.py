@@ -34,7 +34,8 @@ from ..domain.messages import ToolCall
 from ..domain.parts import PartFailed
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.step_values import (
-    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, own_text, value_kind,
+    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, one_record_value,
+    own_text, value_kind,
 )
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
@@ -171,6 +172,8 @@ def _resolve_output_tokens(
                 return fill_command(value, _OUTPUT_TOKEN, lambda ref: single(ref, one_line))
             if kind == "text":
                 return _OUTPUT_TOKEN.sub(lambda m: own_text(done(m.group(1)).tool, done(m.group(1)).result), value)
+            if kind == "record":
+                return _OUTPUT_TOKEN.sub(lambda m: one_record_value(argument, m.group(1), done(m.group(1)).result), value)
             filled = _OUTPUT_TOKEN.sub(lambda m: single(m.group(1), one_file if kind == "path" else one_line), value)
         except NoValue as exc:
             unresolved.extend(_OUTPUT_TOKEN.findall(value))

@@ -160,6 +160,7 @@ aura_backend/aura_core/
 | [090](090-parallel-coding-agents.md) | *(Proposed; built, not proven)* A coding task divided between agents: the agent that answers leads, each helper owns its files, a table picks its model, one task has a limit | Several agents on one project need one owner per file and one place that decides |
 | [091](091-task-reminders.md) | *(Proposed; built, not proven)* Task reminders: the server keeps the time and sends the alert, a repeating task moves on when ticked | A reminder must arrive with the app closed and on every phone |
 | [097](097-company-questions-from-its-own-apps.md) | *(Proposed; built, not proven)* A company's own apps ask its system with a key: one route, one company, the person's tables and hidden columns sent with each question | The roles live in the company's server, so it says what a person may see and AURA holds every read to it |
+| [098](098-the-right-figure-for-a-companys-question.md) | *(Proposed; built, not proven)* The right figure for a company's question: counting reads, lists a company makes for AURA (`aura_*` views), its own dates, names matched by word, and a zero told as a zero | A list cut at 50 rows, an end date that left out today and a sum the system never stores each gave a wrong number |
 
 
 This table stops at ADR-047. ADR-039, ADR-040 and ADR-048 onwards are listed only in this directory.

@@ -197,7 +197,7 @@ class _Recording:
 
         return ConnectorHealth(HealthStatus.HEALTHY, write_capable=False)
 
-    async def read(self, template, arguments, identity=None):
+    async def read(self, template, arguments, identity=None, *, timezone=None):
         self.identities.append(identity)
         return [{"id": 1}]
 
@@ -350,8 +350,9 @@ class TestRoleBindings:
         viewer = expand_capabilities(("project_data",), "HR-Staff", grants)
         names = bp.tool_registry_names()
         managers = {g.capability for g in bp.security.permission_map if g.role == MANAGER}
+        # The fake connector answers every read with a row, so a list is what it can stand in for.
         viewer_only = next(t for t in bp.tools if t.capability not in managers and t.connector == "hr-db"
-                           and not any(p.required for p in t.parameters))
+                           and not any(p.required for p in t.parameters) and t.name.startswith("list_"))
         call = ToolCall(ToolCallId("c1"), names[viewer_only.name], {})
 
         def context(caps):

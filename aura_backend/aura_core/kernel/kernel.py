@@ -60,7 +60,7 @@ from ..domain.caller_context import CallerContext, split_context_text
 from ..domain.answer_sources import AnswerSource, PinnedSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
-from ..domain.company_ask import COMPANY_ASK_PROMPT_CHARS, COMPANY_ASK_PROMPT_ID, COMPANY_SCOPE_KEY, CompanyAskScope
+from ..domain.company_ask import COMPANY_ASK_PROMPT_CHARS, COMPANY_ASK_PROMPT_ID, COMPANY_SCOPE_KEY, CompanyAskScope, ask_dates_note, read_notes
 from ..domain.connectors import Credential, connector_token_key
 from ..domain.context import user_facing_citations
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION, EngineerRun, EngineerRunStatus
@@ -1295,6 +1295,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             needs_confirmation = [str(call["tool"]) for call in held.pending]
             plan_steps = len(held.summary)
             execution_notes.append(PLAN_REVIEW_NOTE)
+        execution_notes.extend(self._company_notes(request))
 
         handoff = await self._handoff_after_tools(
             request, message, outcome=outcome, research=research, route=route,
@@ -1378,7 +1379,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         )
         caveat, _caveat_findings = self._answer_caveat(
             exec_outcome, answer, request.message, acceptance,
-            evidence=self._context_evidence(caller_context),
+            evidence=self._context_evidence(caller_context), company=request.company_scope is not None,
         )
         if caveat:
             answer = f"{answer}\n\n{caveat}"
@@ -1890,6 +1891,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     pending_tool_calls = list(held.pending)
                     needs_confirmation = [str(call["tool"]) for call in held.pending]
                     execution_notes.append(PLAN_REVIEW_NOTE)
+                execution_notes.extend(self._company_notes(request))
 
                 actions = actions_from_tool_results(tool_results)
                 if actions:
@@ -2077,7 +2079,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                 )
                 caveat, caveat_findings = self._answer_caveat(
                     outcome, answer, message, acceptance,
-                    evidence=self._context_evidence(caller_context),
+                    evidence=self._context_evidence(caller_context), company=request.company_scope is not None,
                 )
                 if caveat:
                     if caveat_findings:
@@ -3692,7 +3694,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
     @staticmethod
     def _answer_caveat(
         outcome: Any, answer: str, message: str, acceptance: AcceptanceReport | None = None,
-        *, evidence: Sequence[str] = (),
+        *, evidence: Sequence[str] = (), company: bool = False,
     ) -> tuple[str, list[Any]]:
         """Caveat text to append to the answer, and the critic findings behind it (ADR-039).
 
@@ -3700,7 +3702,12 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         to try -- is always appended when there is one, so a stopped run is never presented as a
         finished one. The critic's answer checks (a success claim the tool results do not support;
         a file or test no tool result mentions) run only when the critic is on for this loop.
+
+        ``company``: the reader is a company's own staff (ADR-097). These words are English and about
+        plans and steps, so they get none; ``_loop_notes`` already had the model say what it could not do.
         """
+        if company:
+            return "", []
         loop = getattr(outcome, "loop", None)
         # ADR-047: a run that did not meet its criteria says so, loop or no loop.
         acceptance_note = acceptance.caveat() if acceptance is not None else ""
@@ -3818,6 +3825,11 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             "current price, rate, score or news item as fact or imply you searched; say you could "
             "not retrieve it, and mark anything from general knowledge or earlier in this chat as such."
         ]
+
+    @staticmethod
+    def _company_notes(request: TurnRequest) -> list[str]:
+        """What the reads of a company's question covered (ADR-098); nothing for any other turn."""
+        return read_notes(request.company_scope.reads) if request.company_scope is not None else []
 
     @staticmethod
     def _execution_notes(outcome: Any) -> list[str]:
@@ -4582,6 +4594,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             clock = deps.clock
             goal = replace(goal, clock=clock_note(
                 clock.now() if clock is not None else datetime.now(timezone.utc), request.timezone))
+            if (asked := request.company_scope) is not None:
+                here = (clock.now() if clock is not None else datetime.now(timezone.utc)).astimezone(
+                    resolve_timezone(asked.timezone))
+                goal = replace(goal, clock=f"{goal.clock}\n{ask_dates_note(here, asked.week_start, asked.timezone)}")
         workbench = self._workbench()
         if workbench is not None:
             goal = replace(goal, workbench=workbench)

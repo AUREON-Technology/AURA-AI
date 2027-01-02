@@ -2457,8 +2457,13 @@ class CompanyAskSettings:
     answer_timeout_s: float = 90.0
     #: The zone the day starts in, and what "today" means in a question.
     timezone: str = "Africa/Cairo"
+    #: The first day of "this week".
+    week_start: str = "saturday"
 
     def __post_init__(self) -> None:
+        if self.week_start not in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
+            raise ConfigurationError("AURA_COMPANY_ASK_WEEK_START is not a day of the week",
+                                     details={"value": self.week_start})
         try:
             ZoneInfo(self.timezone)
         except (ValueError, OSError, KeyError) as exc:  # ZoneInfoNotFoundError is a KeyError
@@ -2472,6 +2477,7 @@ class CompanyAskSettings:
             company_daily=_int("COMPANY_ASK_COMPANY_DAILY", 100, minimum=0, maximum=100_000),
             answer_timeout_s=_float("COMPANY_ASK_TIMEOUT_S", 90.0, minimum=10.0, maximum=300.0),
             timezone=(_env("COMPANY_ASK_TIMEZONE", "") or "").strip() or "Africa/Cairo",
+            week_start=(_env("COMPANY_ASK_WEEK_START", "") or "").strip().lower() or "saturday",
         )
 
 

@@ -531,7 +531,7 @@ class OpenApiConnector:
         return artifacts_from_openapi(self.descriptor.id, parse_spec(body), budget)
 
     async def read(self, template: ReadTemplate, arguments: Mapping[str, Any],
-                   identity: CallerIdentity | None = None) -> Any:
+                   identity: CallerIdentity | None = None, *, timezone: str | None = None) -> Any:
         """``GET`` one compiled template against the approved ``base_url`` (AP7).
 
         The base URL is a descriptor option, so it is part of the digest the registration

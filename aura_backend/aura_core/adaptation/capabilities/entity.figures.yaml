@@ -1,0 +1,21 @@
+# Counts and totals of an entity between two dates, split one way at a time: how many, how much, which
+# most. A list answers these wrongly as soon as it is cut (ADR-098).
+id: entity.figures
+version: 1
+summary: Count an entity's records and total their numbers, by date, state, category or reference.
+target: entity
+target_filter:
+  where: {source_type: [table]}
+  exclude: {readable: [false]}
+requires:
+  - name: filterable
+    relation: child
+    kind: attribute
+    filter: {where: {semantic_type: [status, category, date, timestamp, reference, flag]}}
+risk: personal
+cost: 2
+relevance: 0.9
+produces:
+  tool: query.figures
+  views: [metric_card]
+  evals: [golden_aggregate]

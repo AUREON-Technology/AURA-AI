@@ -662,11 +662,13 @@ def _check_template_against_twin(template: ReadTemplate, twin: ProjectTwin, by_i
         select = template.sql
         table = f"{q(select.schema)}.{q(select.table)}"
         entity = f"{template.connector}:table:{table}"
+        if entity not in by_id:  # a view made for reading is an entity like a table (ADR-098)
+            made = by_id.get(f"{template.connector}:view:{table}")
+            if made is not None and made.properties.get("source_type") == "table":
+                entity = f"{template.connector}:view:{table}"
         if by_id.get(entity) is None or by_id[entity].kind is not ElementKind.ENTITY:
             raise ValidationError("template table is not an entity of the twin", details={"template": template.id})
-        names = {c.name for c in select.columns} | {f.column for f in select.filters + select.any_of}
-        names |= {a.column for a in select.aggregates if a.column} | set(select.group_by) | set(select.order_by)
-        for name in names:
+        for name in select.referenced_columns():
             attribute = by_id.get(f"{template.connector}:column:{table}.{q(name)}")
             if attribute is None or attribute.parent != entity:
                 raise ValidationError(

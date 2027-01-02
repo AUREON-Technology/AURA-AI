@@ -38,7 +38,7 @@ from ..domain.companies import LEGACY_PROJECT_ID, company_capability, company_ro
 from ..domain.company_ask import COMPANY_SCOPE_KEY, CompanyAskScope
 from ..domain.connectors import CallerIdentity, Credential, connector_token_key
 from ..domain.errors import AuraError, ToolExecutionError, ValidationError
-from ..domain.templates import TemplateKind, FilterOp, ReadTemplate
+from ..domain.templates import GROUP_ALIAS, AggregateFunction, FilterOp, ReadTemplate, SqlSelect, TemplateKind, ValueCast
 from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..observability.logging import get_logger
 from ..ports.connectors import ReadConnector
@@ -81,8 +81,9 @@ def generated_agent_prefix(project_id: str = LEGACY_PROJECT_ID) -> str:
 _CAPABILITY_SENTENCES = {
     "entity.lookup": "Read one record by its identifier",
     "entity.search": "Find records whose text contains a query",
-    "entity.list_filtered": "List records, optionally filtered",
+    "entity.list_filtered": "List records, newest first, optionally filtered; never count or add up a list",
     "relation.traverse": "List the records linked to one record",
+    "entity.figures": "Count records and add up their numbers between dates; use it for how many, how much and which most",
     "metric.aggregate": "Count records and total a numeric field",
     "state.timeline": "Show the recorded dates of one record",
     "workflow.status": "Count records in each lifecycle state",
@@ -120,22 +121,31 @@ def model_facing_parameters(tool: BlueprintTool, template: ReadTemplate) -> tupl
     bounds and requiredness are kept as compiled.
     """
     sentences: dict[str, str] = {}
+    #: The closed lists the statement itself holds: slugs the compiler made, never the blueprint's own enum.
+    fixed: dict[str, tuple[str, ...]] = {}
     if template.sql is not None:
         select = template.sql
         for f in select.filters:
             column = _safe(f.column)
-            if f.op is FilterOp.EQ:
+            if f.op in (FilterOp.EQ, FilterOp.SAME_WORD):
                 sentences[f.param] = (f"Only records whose {column} equals this value." if f.optional
                                       else f"The {column} value to match.")
             elif f.op is FilterOp.GTE:
                 sentences[f.param] = f"Only records with {column} on or after this ISO date."
             elif f.op is FilterOp.LTE:
-                sentences[f.param] = f"Only records with {column} on or before this ISO date."
+                sentences[f.param] = f"Only records with {column} on or before this ISO date, that whole day included."
         if select.any_of:
             columns = ", ".join(_safe(f.column) for f in select.any_of)
             sentences[select.any_of[0].param] = f"Text to find in: {columns}."[:200]
         if select.limit_param:
-            sentences[select.limit_param] = f"Maximum number of rows to return (1-{select.max_rows})."
+            sentences[select.limit_param] = f"How many records to return, {select.max_rows} at most."
+        if select.choice_param:
+            fixed[select.choice_param] = tuple(c.value for c in select.choices)
+            sentences[select.choice_param] = "One figure for each of these. Leave it out for one total."
+        if select.rank_param:
+            fixed[select.rank_param] = tuple(a.alias for a in select.aggregates if a.function in (
+                AggregateFunction.SUM, AggregateFunction.COUNT))
+            sentences[select.rank_param] = "What the largest group is judged by."
     elif template.http is not None:
         for placeholder, param in template.http.path_params.items():
             sentences[param] = f"Value for the {{{_safe(placeholder)}}} path segment."
@@ -150,8 +160,11 @@ def model_facing_parameters(tool: BlueprintTool, template: ReadTemplate) -> tupl
         query = template.http is not None and p.name in template.http.query_params.values()
         if query and not p.required:
             sentence += " Optional; omit it to use the server's default."
-        enum = p.enum if query and p.enum and all(_ENUM_TOKEN.fullmatch(v) for v in p.enum) else None
-        out.append(dataclasses.replace(p, description=sentence, enum=enum))
+        enum = fixed.get(p.name) or None
+        enum = enum if enum else p.enum if query and p.enum and all(_ENUM_TOKEN.fullmatch(v) for v in p.enum) else None
+        # Asking for more rows than a read gives is not a mistake worth a refusal: the statement caps it.
+        capped = template.sql is not None and p.name == template.sql.limit_param
+        out.append(dataclasses.replace(p, description=sentence, enum=enum, maximum=None if capped else p.maximum))
     return tuple(out)
 
 
@@ -337,6 +350,46 @@ def scoped_template(context: ToolContext, template: ReadTemplate, project_id: st
     return allowed
 
 
+_BARE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _read_arguments(select: SqlSelect, arguments: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """``arguments`` as the read means them. "Up to Jan 2" includes Jan 2, which the database would take
+    as its first instant. An argument the (narrowed) read no longer has is refused, not ignored: an
+    answer to a wider question than the one asked is a wrong number."""
+    out = dict(arguments)
+    known = set(select.params())
+    extra = sorted(k for k, v in out.items() if k not in known and v is not None)
+    picked = out.get(select.choice_param) if select.choice_param else None
+    ranked = out.get(select.rank_param) if select.rank_param else None
+    if extra or (picked is not None and picked not in {c.value for c in select.choices}) \
+            or (ranked is not None and ranked not in {a.alias for a in select.aggregates}):
+        raise ToolExecutionError("the person asking has no access to this", tool=name)
+    for f in select.filters:
+        value = out.get(f.param)
+        if f.op is FilterOp.LTE and f.cast is ValueCast.TIMESTAMPTZ and isinstance(value, str) \
+                and _BARE_DATE.match(value.strip()):
+            out[f.param] = f"{value.strip()}T23:59:59.999999"
+    return out
+
+
+def _read_facts(select: SqlSelect, arguments: Mapping[str, Any], rows: list[Any]) -> dict[str, Any]:
+    """What one read did, without a value from any row (``CompanyAskScope.reads``)."""
+    asked = {f.op: str(arguments[f.param])[:10] for f in select.filters
+             if f.cast is ValueCast.TIMESTAMPTZ and arguments.get(f.param)}
+    limit = select.max_rows
+    if select.limit_param and isinstance(arguments.get(select.limit_param), int):
+        limit = min(limit, arguments[select.limit_param])
+    kind = "figures" if select.aggregates else ("search" if select.any_of else "list")
+    alias = next((a.alias for a in select.aggregates
+                  if a.function is AggregateFunction.COUNT and a.column is None), None)
+    matched = sum(r.get(alias) or 0 for r in rows) if alias else len(rows)
+    return {"table": select.table, "kind": kind, "rows": len(rows), "matched": matched,
+            "worded": any(f.op is FilterOp.SAME_WORD and arguments.get(f.param) is not None for f in select.filters),
+            "dated": any(f.cast is ValueCast.TIMESTAMPTZ for f in select.filters),
+            "cut": len(rows) >= limit > 1, "from": asked.get(FilterOp.GTE), "to": asked.get(FilterOp.LTE)}
+
+
 class GeneratedReadTool:
     """One blueprint tool, executed through its connector's :meth:`ReadConnector.read`."""
 
@@ -364,6 +417,12 @@ class GeneratedReadTool:
             raise ToolExecutionError("this tool is paused: the connected system changed since it was approved, "
                                      "and an administrator is reviewing the change", tool=self._spec.name)
         template = scoped_template(context, self._template, self._project_id, self._spec.name)
+        select = template.sql
+        if select is not None:
+            arguments = _read_arguments(select, arguments, self._spec.name)
+        scope = (getattr(context, "metadata", None) or {}).get(COMPANY_SCOPE_KEY)
+        # A company's question is answered in the company's day; anyone else's read stays as it was.
+        zone = {"timezone": scope.timezone} if scope is not None and select is not None else {}
         outcome = "error"
         try:
             connector = await self._open(self._template.connector)
@@ -371,7 +430,7 @@ class GeneratedReadTool:
                 if not isinstance(connector, ReadConnector):
                     raise ToolExecutionError("this connector cannot execute read templates", tool=self._spec.name)
                 data = await connector.read(template, arguments, identity=caller_identity(
-                    context, self._template.connector, self._project_id))
+                    context, self._template.connector, self._project_id), **zone)
             finally:
                 await connector.aclose()
             outcome = "ok"
@@ -384,6 +443,12 @@ class GeneratedReadTool:
         finally:
             if self._metrics is not None:
                 self._metrics.observe_generated_tool(outcome)
+        if select is not None and select.choice_param and not data:
+            # Grouped, so nothing to group is no row at all. It is a zero, and has to read as one.
+            data = [{GROUP_ALIAS: None, **{a.alias: 0 for a in select.aggregates
+                                           if a.function is AggregateFunction.COUNT}}]
+        if scope is not None and select is not None and isinstance(data, list):
+            scope.reads.append(_read_facts(select, arguments, data))
         if self._spec.output_schema is not None and self._spec.output_schema.get("type") == "object" \
                 and isinstance(data, list):
             data = data[0] if data else {}

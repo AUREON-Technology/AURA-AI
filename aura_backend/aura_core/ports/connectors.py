@@ -59,10 +59,13 @@ class ReadConnector(Connector, Protocol):
     capped at the descriptor's ``row_cap``. The template is rendered by the domain renderer only
     (``render_sql`` / ``render_http``); arguments are bound values. Failures raise a typed
     ``AuraError`` without vendor text, which the tool registry reports as a tool error.
+
+    ``timezone``: an IANA name. A date without an offset in ``arguments``, and a split by day or month,
+    are in that zone for a source that has zones; without it, in the source's own.
     """
 
     async def read(self, template: ReadTemplate, arguments: Mapping[str, Any],
-                   identity: CallerIdentity | None = None) -> Any: ...
+                   identity: CallerIdentity | None = None, *, timezone: str | None = None) -> Any: ...
 
 
 @runtime_checkable
