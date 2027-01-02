@@ -18,6 +18,9 @@ class TurnSource {
     this.refs = const [],
     this.cited = false,
     this.used,
+    this.url = '',
+    this.site = '',
+    this.opened,
   });
 
   final int n;
@@ -41,6 +44,12 @@ class TurnSource {
   /// saved before the server said so (2026-12-24).
   final bool? used;
 
+  /// For a page this turn found on the web: its address and site, and whether AURA opened it or only
+  /// saw it in the search results. Empty and null for any other source.
+  final String url;
+  final String site;
+  final bool? opened;
+
   bool get isChatFile => kind == 'chat_file';
 
   factory TurnSource.fromJson(Map<String, dynamic> json) => TurnSource(
@@ -51,6 +60,9 @@ class TurnSource {
         refs: json['refs'] is List ? [for (final r in json['refs'] as List) r.toString()] : const [],
         cited: json['cited'] == true,
         used: json['used'] is bool ? json['used'] as bool : null,
+        url: json['url']?.toString() ?? '',
+        site: json['site']?.toString() ?? '',
+        opened: json['opened'] is bool ? json['opened'] as bool : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +73,9 @@ class TurnSource {
         if (refs.isNotEmpty) 'refs': refs,
         if (cited) 'cited': true,
         'used': ?used,
+        if (url.isNotEmpty) 'url': url,
+        if (site.isNotEmpty) 'site': site,
+        'opened': ?opened,
       };
 
   static List<TurnSource> listFrom(Object? raw) {
@@ -95,7 +110,7 @@ bool _matches(String ref, TurnSource source) {
 /// An internal id that reads as nothing to a person: a chat file part, a document version, a
 /// chunk number, or a long opaque id (uuid or hash). Same rule as the server's.
 final RegExp _internalRef = RegExp(
-  r'^(?:chat-file-.+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$',
+  r'^(?:chat-file-.+|web-\d+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$',
   caseSensitive: false,
 );
 

@@ -24,7 +24,7 @@ class TurnStatusRow extends StatelessWidget {
   static bool pickedWithoutPrivate(TurnMeta meta) =>
       meta.pickedModel != null &&
       meta.degradedReasons.contains('private_context_skipped') &&
-      !meta.degradedReasons.any(_beforePrivate.contains);
+      !meta.reasonsToExplain.any(_beforePrivate.contains);
 
   static const _beforePrivate = {
     'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
@@ -150,7 +150,7 @@ class TurnStatusRow extends StatelessWidget {
                 child: Text(l10n.chatTurnAskAutomatic),
               ),
             ),
-        ] else if (degradedNote(l10n, meta.degradedReasons) case final note?)
+        ] else if (degradedNote(l10n, meta.reasonsToExplain) case final note?)
           _Note(
             icon: Icons.info_outline,
             color: palette.warning,
@@ -219,7 +219,7 @@ class TurnStatusRow extends StatelessWidget {
       ));
     }
     final unexplained = meta.degraded &&
-        degradedNote(l10n, meta.degradedReasons) == null &&
+        degradedNote(l10n, meta.reasonsToExplain) == null &&
         !meta.searchedButEmpty &&
         meta.degradedReasons.every((r) => !_explained.contains(r));
     if (unexplained) {

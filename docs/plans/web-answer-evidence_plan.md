@@ -1,7 +1,8 @@
 # Plan: an answer says which web pages it read
 
 Status: server draft built (2027-01-02, branch `claude/web-answer-evidence`), tested locally with made-up
-sites; no live model called, not deployed. The apps draft (`claude/web-answer-screens`) builds on it.
+sites; no live model called, not deployed. Apps draft built on top of it (`claude/web-answer-screens`), widget
+tests only, not tried on a phone.
 
 ## Why
 
@@ -44,6 +45,19 @@ open two pages with "HTTP 403", and then described the books anyway, one of them
 
 No migration and no setting.
 
+## Apps
+
+| What | Where |
+|---|---|
+| `done.web` and the sources' `url`, `site`, `opened`, kept with the message | `data/web_look.dart`, `data/turn_meta.dart`, `data/answer_sources.dart` |
+| One notice above the answer when no page opened; the server's line is taken off the text, and the steps card, the plan notice and the tool note leave page reads out | `web_look_views.dart`, `message_bubble.dart`, `TurnMeta.planToExplain`, `TurnMeta.reasonsToExplain` |
+| "Searched the web and read 2 pages · 11 s" in place of the step count; each page named in the opened steps | `step_messages.dart` |
+| "1 site didn't let AURA open its page", under the sources, opens the list of pages | `WebShutLine` |
+| Web source cards say opened or seen in search only, and open through the dialog that shows the address first | `answer_sources_view.dart` |
+
+An answer saved before this, or from an older server, has no `web` and keeps its look. The Code screens are
+unchanged.
+
 ## Contract (additive)
 
 - `done.web` and `POST /api/v3/chat`'s `web`: `null`, or `{searches, opened, pages: [{ref, title, url, site,
@@ -59,7 +73,7 @@ No migration and no setting.
 
 ## Verification
 
-`tests/unit/test_web_answer_evidence.py` holds the screenshot's turn. By hand, once both are live:
+`tests/unit/test_web_answer_evidence.py` holds the screenshot's turn, `test/chat/web_look_test.dart` its screens. By hand, once both are live:
 
 1. Ask the same crochet question: other sites are tried, and each page has a card.
 2. Open the steps line: page names, no error codes.
