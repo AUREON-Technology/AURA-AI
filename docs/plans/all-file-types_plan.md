@@ -38,17 +38,21 @@ Recorded 2027-01-02.
   files at once, New build. English and Egyptian Arabic.
 - An older server keeps today's screens. Phones and Windows need a new build.
 
-## Draft 3, the file reader (branch `claude/all-file-types-reader`, after draft 1)
+## Draft 3, the file reader (branch `claude/all-file-types-reader`, after drafts 1 and 2, ADR-096)
 
-- A private Railway service with LibreOffice, ffmpeg and an archive opener: older Office files, RAR and 7Z, iPhone photos,
-  recordings and film. One closed process for each file, with no internet, no keys and no saved data.
-- Limits: 1.5 GB of memory a file; 1 minute for a document, 10 for scans and recordings; 100 files and 50 MB unpacked.
-- Off until its address is set. If it is down, what the server can read itself is read as today, and the rest says *Try again*.
+- A private Railway service with LibreOffice, ffmpeg, an archive opener and a speech model: older Office files, RAR and 7Z,
+  Outlook messages, iPhone photos, Photoshop previews, databases, recordings and film. One closed process for each file, with no internet, no keys and no saved data.
+- Limits: 1.5 GB of memory a file; 1 minute for a document, 10 for scans, 20 for recordings (the plan said 10:
+  30 minutes of speech takes about 10 to 12 on a shared processor, too close to stop at); 100 files and 50 MB unpacked.
+- Chat and Library files go up to 25 MB, as projects had.
+- Off until its address is set. Switching it on, the owner's: create `aura-file-reader` from `deploy/railway/services.json` with a
+  `READER_SECRET`, then set `AURA_FILE_READER_URL` and `AURA_FILE_READER_SECRET` on AURA-AI. If it is down, what the server can read itself is read as today, and the rest says *Try again*.
 
 ## Contract
 
 Additive only. New: the `any_type` query parameter (chat and Library uploads), `state`, `details` and `reason` on files,
-`GET /chats/{id}/files/{file_id}`, `file` on Library documents, `any_type` in `GET /capabilities`. An older app attaches
+`GET /chats/{id}/files/{file_id}`, `file` on Library documents, `202 {reading}` and the `reading` list in the Library (only for `any_type=true`),
+`GET /agents/tasks/attachments/{id}`, `any_type` and `reads_media` in `GET /capabilities`. An older app attaches
 exactly what it can today and gets the same refusals; a file a newer app attached shows there as left out.
 
 ## Rollout order

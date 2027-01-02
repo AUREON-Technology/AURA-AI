@@ -1,6 +1,6 @@
 # ADR-095 — One reader for every file, by what it is (amends ADR-064 and ADR-082)
 
-**Status:** Accepted 2027-01-02 (owner: "Build three drafts"); built, not deployed · **Amends:** [ADR-064](064-project-intake.md) (what the reader opens), [ADR-082](082-chat-files-in-context.md) (a file with no text was refused) · **Reads with:** ADR-080 (no file storage), ADR-031 (pictures stay on AURA's servers), AR-5 (a file's words are data) · **Plan:** [`all-file-types_plan.md`](../plans/all-file-types_plan.md)
+**Status:** Accepted 2027-01-02 (owner: "Build three drafts"); built, not deployed · **Amended by:** [ADR-096](096-the-file-reader-service.md) (the files that stay named only) · **Amends:** [ADR-064](064-project-intake.md) (what the reader opens), [ADR-082](082-chat-files-in-context.md) (a file with no text was refused) · **Reads with:** ADR-080 (no file storage), ADR-031 (pictures stay on AURA's servers), AR-5 (a file's words are data) · **Plan:** [`all-file-types_plan.md`](../plans/all-file-types_plan.md)
 
 ## Context
 
