@@ -50,7 +50,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /tmp aura-file-reader:ci sh -c '
             apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full > /dev/null &&
-            pip install -q pytest pytest-asyncio httpx &&
+            pip install -q pytest==9.2.0 pytest-asyncio==1.4.1.post1 httpx==0.28.1 &&
             mkdir /tmp/check && cp -r /src/tests /src/pytest.ini /tmp/check/ && cd /tmp/check &&
             PYTHONPATH=/app python -m pytest -q -rs -p no:cacheprovider tests/file_reader'
 
