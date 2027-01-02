@@ -22,7 +22,8 @@ async function writes(request: APIRequestContext) {
 async function signIn(page: Page, button = "SuperAdmin mock login") {
   await page.goto("/login");
   await page.getByRole("button", { name: button }).click();
-  await expect(page.getByTestId("company-switcher")).toBeVisible();
+  await expect(page).not.toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 async function confirm(page: Page, word: string) {
@@ -73,6 +74,24 @@ test("switching system changes which one every Sources call is made for", async 
   await page.reload();
   await expect(page.getByTestId("company-switcher")).toHaveValue("p0");
   await expect(page.getByText("Legacy database")).toBeVisible();
+});
+
+test("the Sources tab opens the company that was just open, and the page and its form name it", async ({ page }) => {
+  await signIn(page);
+  await connect(page);
+  // Another system was used last, as on the day VELVET's database nearly went to the original project.
+  await page.goto("/adaptation");
+  await page.getByTestId("company-switcher").selectOption("p0");
+  await expect(page.getByRole("heading", { name: "Original project's sources", level: 1 })).toBeVisible();
+
+  await page.goto("/companies/ws-velvet");
+  await expect(page.getByTestId("company-system")).toContainText("Owner and Admins");
+  await page.getByRole("link", { name: "Sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "VELVET's sources", level: 1 })).toBeVisible();
+  await expect(page.getByText("VELVET database")).toBeVisible();
+  await expect(page.getByText("Legacy database")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a source to VELVET" })).toBeVisible();
 });
 
 test("Companies lists every team with its plan, people and state, and the systems that have none", async ({ page }) => {
@@ -250,13 +269,14 @@ test("a new system is made, refused when its address is not valid, and turned of
 
   await page.getByLabel("Address").fill("acme");
   await page.getByRole("button", { name: "Create system" }).click();
-  await expect(page.getByTestId("factory-notice")).toHaveText("Created Acme shop. Pick it in the sidebar to add its sources.");
-  await expect(page.getByTestId("company-switcher").locator("option")).toHaveCount(3);
+  await expect(page.getByTestId("factory-notice")).toHaveText("Created Acme shop. Open Sources to add its sources.");
   await loose(page, "Acme shop").getByRole("button", { name: "Turn off Acme shop" }).click();
   await confirm(page, "turn off");
   await expect(page.getByTestId("factory-notice")).toHaveText("Acme shop is off.");
   await expect(loose(page, "Acme shop").getByRole("button", { name: "Turn on Acme shop" })).toBeVisible();
   expect(await writes(request)).toEqual(["POST companies/acme", 'PATCH companies/acme {"state":"disabled"}']);
+  await page.goto("/adaptation");
+  await expect(page.getByTestId("company-switcher").locator("option")).toHaveCount(3);
 });
 
 test("the old Companies and Members addresses open Companies", async ({ request }) => {
@@ -275,6 +295,8 @@ test("the company screens are right to left in Arabic and do not overflow, at ph
       ["/companies", "الشركات"],
       ["/companies/ws-velvet", "VELVET"],
       ["/companies/lists/velvet", "قايمة إيميلات VELVET"],
+      ["/adaptation", "مصادر VELVET"],
+      ["/adaptation/blueprints", "نسخ VELVET"],
     ]) {
       await page.goto(path);
       await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
@@ -285,5 +307,6 @@ test("the company screens are right to left in Arabic and do not overflow, at ph
     }
   }
   // An email stays left to right inside the right-to-left page.
+  await page.goto("/companies/lists/velvet");
   await expect(page.getByRole("cell", { name: "buyer@example.com", exact: true }).locator("span")).toHaveAttribute("dir", "ltr");
 });

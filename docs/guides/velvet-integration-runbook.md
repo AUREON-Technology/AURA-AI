@@ -338,7 +338,8 @@ curl -X POST "$AURA/admin/blueprints/$BP/deploy" -H "$ADMIN"
 - The `sensitive_columns` suite must pass: it fails any template that reads a secret column.
 - Roll back with `POST /admin/blueprints/rollback`, naming `expected_active_version`.
 
-The console's Companies section (Sources, Blueprints and Drift inbox, Super Admin only) walks the same steps if it is
+The console's Companies section (Sources, Blueprints and Drift inbox, Super Admin only) walks the same steps, the first
+compile of a new company included (*Build the tools* on Blueprints, since 2027-01-02), if it is
 deployed on this install.
 
 ## 8. Evidence to commit
