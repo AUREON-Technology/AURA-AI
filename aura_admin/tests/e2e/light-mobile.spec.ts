@@ -14,7 +14,8 @@ test("light theme at 390 px: pills use the AA text tokens and nothing scrolls si
   await expect(page).not.toHaveURL(/\/login/);
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
 
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
+  // The words can be there a moment before the stylesheet that sets this.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
 
   for (const path of ["/", "/history", "/ai/learning", "/people"]) {
     if (new URL(page.url()).pathname !== path) await page.goto(path);

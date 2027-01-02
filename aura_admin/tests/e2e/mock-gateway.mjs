@@ -726,6 +726,7 @@ const state = {
       id: "appr-bp",
       kind: "blueprint_deployment",
       summary: "Deploy blueprint v3",
+      payload: { project_id: "velvet", version: 3 },
       status: "pending",
       artefact_digest: "bp-digest",
       expires_at: null,
@@ -2474,7 +2475,17 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     if (rest === "adaptation/overview") {
-      json(response, 200, { active: null, latest_twin: null, drift: { interval_s: 0, open: 0, paused_tools: 0 }, jobs: [] });
+      // velvet has its first snapshot and nothing built from it yet; p0 has neither.
+      const twin = slug === "velvet" ? { version: 1, created_at: "2027-01-02T01:47:20Z", counts: {} } : null;
+      json(response, 200, { active: null, latest_twin: twin, drift: { interval_s: 0, open: 0, paused_tools: 0 }, jobs: [] });
+      return;
+    }
+    if (rest === "blueprints" || rest === "blueprints/active") {
+      json(response, 200, rest === "blueprints" ? { blueprints: [] } : { active: null, healthy: true, state: "core_only" });
+      return;
+    }
+    if (rest === "adaptation/drift") {
+      json(response, 200, { findings: [] });
       return;
     }
     if (rest === "approvals") {
