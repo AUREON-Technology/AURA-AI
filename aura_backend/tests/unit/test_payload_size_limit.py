@@ -181,15 +181,15 @@ def test_transcribe_accepts_the_audio_size_it_advertises() -> None:
 
 
 def test_every_file_route_takes_the_size_the_app_is_told(container) -> None:
-    """ADR-095: a chat file is advertised at 10MB and a project's at 25MB, and the flat 5MB cap
-    refused everything between. Each advertised size must get through, and not much more."""
+    """ADR-095: the flat 5MB cap refused files the app had promised to take (25MB everywhere since
+    ADR-096). Each advertised size must get through, and not much more."""
     from aura_core.api.chat_files import chat_files_capability
 
     settings = container.settings
     client, _knowledge = _gateway_limited_app()
     advertised = {
         "/api/v3/chats/chat-1/files": chat_files_capability(settings)["max_file_bytes"],
-        "/api/v3/knowledge/documents/upload": settings.knowledge.max_document_bytes,
+        "/api/v3/knowledge/documents/upload": settings.knowledge.upload_bytes,
         "/api/v3/agents/tasks/attachments": settings.agent_tasks.attachment_max_bytes,
     }
     for path, size in advertised.items():
@@ -208,8 +208,8 @@ def test_the_wider_document_ceiling_does_not_leak_to_its_sub_routes() -> None:
     client, knowledge = _gateway_limited_app()
     six_mb = b"x" * (6 * 1024 * 1024)
     assert client.post("/api/v3/knowledge/documents/doc-1/cag-pin", content=six_mb).status_code == 413
-    # The upload route keeps its own (narrower) ceiling, not the JSON route's.
-    over_upload = b"x" * (knowledge.max_document_bytes + 2 * 1024 * 1024)
+    # The upload route keeps its own ceiling, a file's, not the JSON route's.
+    over_upload = b"x" * (knowledge.upload_bytes + 2 * 1024 * 1024)
     assert client.post("/api/v3/knowledge/documents/upload", content=over_upload).status_code == 413
 
 

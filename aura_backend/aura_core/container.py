@@ -58,7 +58,8 @@ from .execution.agentic_loop import AgenticExecutor
 from .execution.authoring import FileAuthor
 from .tasks.artifacts import TaskArtifactStore
 from .tasks.attachments import TaskAttachmentStore
-from .tasks.file_reading import FileReading
+from .tasks.file_reading import FileReading, ListeningAllowance
+from .tasks.library_reads import LibraryReads
 from .execution.critic import Critic, LLMCritic
 from .execution.recovery import RecoveryPolicy
 from .execution.stuck import StuckConfig
@@ -650,7 +651,8 @@ class Container:
             self.cache_backend, ttl_s=settings.agent_tasks.artifact_ttl_s,
         )
         # One reader for the files people add to a chat, the Library or a project (ADR-095).
-        self.file_reading = FileReading(ocr=lambda: self.ocr_engine)
+        self.file_reading = self._build_file_reading()
+        self.library_reads = LibraryReads(self.cache_backend)
         # ADR-064: files a person attached to a project, waiting to be attached to a task.
         self.task_attachments = TaskAttachmentStore(
             self.cache_backend, ttl_s=settings.agent_tasks.attachment_ttl_s,
@@ -3482,6 +3484,21 @@ class Container:
             telemetry=self.cloud_telemetry,
         )
 
+    def _build_file_reading(self) -> FileReading:
+        """The one reader, with the file reader service behind it when that is set up (ADR-096)."""
+        cfg, service = self.settings.file_reader, None
+        if cfg.problems():
+            # A wrong address must not stop the chats: files are read here, as without the service.
+            logger.error("the file reader service is not used", extra={"problems": cfg.problems()})
+        elif cfg.url:
+            from .adapters.file_reader_http import HttpFileReader
+
+            service = HttpFileReader(url=cfg.url, secret=cfg.secret)
+        return FileReading(
+            ocr=lambda: self.ocr_engine, service=service, inline_wait_s=cfg.inline_wait_s,
+            allowance=ListeningAllowance(self.cache_backend, per_file_s=cfg.recording_s),
+        )
+
     def _build_cloud_consent_store(self) -> Any:
         """Agreement to the cloud notice. Postgres with the other per-user stores."""
         if self.settings.infrastructure.memory_backend == "postgres":
@@ -4254,6 +4271,8 @@ class Container:
             # Running jobs stop here and read back interrupted; nothing they did is undone.
             closers.append(("adaptation jobs", self.runtimes.shutdown))
 
+        if getattr(self, "file_reading", None) is not None:
+            closers.append(("file reading", self.file_reading.aclose))
         # Each provider holds its own httpx client (openai_compatible, ollama).
         for provider in self.providers:
             if isinstance(provider, Closeable):

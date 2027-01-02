@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..domain.chat_files import ChatFile, ChatFileLimit
+from ..domain.chat_files import STATE_READING, ChatFile, ChatFileLimit
 
 __all__ = ["InMemoryChatFileStore"]
 
@@ -58,6 +58,15 @@ class InMemoryChatFileStore:
             self._rows.pop(key, None)
             self._seq.pop(key, None)
         return len(keys)
+
+    async def finish_reading(self, file: ChatFile) -> ChatFile | None:
+        key = (file.owner_id, file.session_id, file.id)
+        held = self._rows.get(key)
+        if held is None or held.state != STATE_READING:
+            return None
+        self._rows[key] = replace(held, kind=file.kind, status=file.status, text=file.text, notes=file.notes,
+                                  state=file.state, details=dict(file.details))
+        return self._rows[key]
 
     async def set_knowledge_document(
         self, owner_id: str, session_id: str, file_id: str, document_id: str | None,

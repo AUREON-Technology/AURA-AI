@@ -44,6 +44,10 @@ _DELETE_SESSION = (
     f"DELETE FROM aura_chat_files WHERE owner_id = $1 AND session_id = $2 RETURNING {_COLUMNS}"
 )
 _DELETE_OWNER = "DELETE FROM aura_chat_files WHERE owner_id = $1"
+_FINISH = (
+    "UPDATE aura_chat_files SET kind = $4, status = $5, text = $6, notes = $7::jsonb, state = $8, details = $9::jsonb "
+    f"WHERE owner_id = $1 AND session_id = $2 AND id = $3 AND state = 'reading' RETURNING {_COLUMNS}"
+)
 _SET_DOC = (
     "UPDATE aura_chat_files SET knowledge_document_id = $4 "
     f"WHERE owner_id = $1 AND session_id = $2 AND id = $3 RETURNING {_COLUMNS}"
@@ -139,6 +143,18 @@ class PostgresChatFileStore:
         pool = await self._conn()
         async with pool.acquire() as conn:
             return _count(await conn.execute(_DELETE_OWNER, owner_id))
+
+    async def finish_reading(self, file: ChatFile) -> ChatFile | None:
+        ident = _uuid(file.id)
+        if ident is None:
+            return None
+        pool = await self._conn()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                _FINISH, file.owner_id, file.session_id, ident, file.kind, file.status, file.text,
+                json.dumps(list(file.notes)), file.state, json.dumps(dict(file.details)),
+            )
+        return _row(row) if row is not None else None
 
     async def set_knowledge_document(
         self, owner_id: str, session_id: str, file_id: str, document_id: str | None,

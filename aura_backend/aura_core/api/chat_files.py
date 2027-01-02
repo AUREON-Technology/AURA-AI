@@ -18,10 +18,13 @@ signatures, and ``Request`` here is a parameter of the registering function, not
 
 import re
 import uuid
+from dataclasses import replace
 from typing import Any, Callable
 
 from ..domain.caller_context import CallerContext, safe_context_source
-from ..domain.chat_files import ChatFile, ChatFileLimit, chars_for_tokens, file_card, fit_chat_files
+from ..domain.chat_files import (
+    STATE_FAILED, STATE_READING, STATE_READY, ChatFile, ChatFileLimit, chars_for_tokens, file_card, fit_chat_files,
+)
 from ..domain.errors import (
     AuthorizationError, FeatureDisabledError, NotFoundError, PayloadTooLargeError, ValidationError,
 )
@@ -30,6 +33,7 @@ from ..domain.plans import PlanLimitError
 from ..domain.tenancy import WorkspaceKind
 from ..domain.tenancy import can as can_in_workspace
 from ..observability.logging import get_logger
+from ..tasks.file_reading import Ticket
 
 logger = get_logger("api.chat_files")
 
@@ -40,7 +44,7 @@ _FREE_PLAN = "free"
 TEXT_PAGE_CHARS = 50_000
 
 
-def chat_files_capability(settings: Any) -> dict[str, Any]:
+def chat_files_capability(settings: Any, *, reads_media: bool = False) -> dict[str, Any]:
     """What ``GET /capabilities`` says about chat files: whether the app should offer them, and
     the limits it can word before an upload is refused."""
     cfg = settings.chat_files
@@ -52,7 +56,52 @@ def chat_files_capability(settings: Any) -> dict[str, Any]:
         "keeps_image_descriptions": bool(cfg.keep_image_descriptions),
         # ADR-095: every type is accepted from an app that sends ``any_type=true``.
         "any_type": True,
+        # ADR-096: recordings, film, photos from an iPhone and older Office files are read too.
+        "reads_media": bool(reads_media),
     }
+
+
+async def settle_chat_file(container: Any, file: ChatFile, *, wait_s: float = 0.0) -> ChatFile:
+    """Collect ``file`` if it has been read by now (ADR-096); otherwise it comes back as it is, with
+    how far its reading has got. Anyone may call it at any time: the store lets one caller finish a
+    file, so its storage and its listening time are counted once."""
+    if file.state != STATE_READING:
+        return file
+    ticket = Ticket.of(file.details)
+    plans = getattr(container, "plans", None)
+    reading = container.file_reading
+    read = None
+    if ticket is not None:
+        looked = await reading.look(file.name, file.details, ticket, wait_s=wait_s)
+        if looked.state == "reading":
+            return replace(file, details={**file.details, **looked.progress})
+        read = looked.read
+    details = {k: v for k, v in file.details.items() if not k.startswith(("_", "progress_"))}
+    if read is None:
+        done = replace(file, state=STATE_FAILED, details=details)
+    else:
+        done = replace(file, kind=read.kind, status=read.status, text=(read.text or "").replace("\x00", ""),
+                       notes=tuple(read.notes), state=STATE_READY, details=dict(read.details))
+        if done.storage_workspace and plans is not None and done.stored_bytes:
+            try:
+                await plans.admit_storage(done.storage_workspace, done.stored_bytes)
+            except PlanLimitError:
+                done = replace(file, state=STATE_FAILED, details={**details, "reason": "storage"})
+    finished = await container.chat_files.finish_reading(done)
+    if finished is None:
+        # Removed, or finished by another worker in between: give back what this one counted.
+        if done.storage_workspace and plans is not None and done.stored_bytes:
+            await plans.free_storage(done.storage_workspace, done.stored_bytes)
+        return await container.chat_files.get(file.owner_id, file.session_id, file.id) or done
+    if ticket is not None:
+        await reading.close(file.owner_id, ticket, read)
+    return finished
+
+
+async def _chat_files_now(container: Any, owner: str, session: str) -> list[ChatFile]:
+    """The chat's files, with any that have been read by now collected."""
+    files = await container.chat_files.list_for_session(owner, session)
+    return [await settle_chat_file(container, f) if f.state == STATE_READING else f for f in files]
 
 
 async def turn_chat_files(
@@ -68,7 +117,7 @@ async def turn_chat_files(
     if not cfg.enabled or store is None or session_id is None or caller.is_service:
         return (), (), 0
     try:
-        files = await store.list_for_session(caller.user_id.value, session_id.value)
+        files = await _chat_files_now(container, caller.user_id.value, session_id.value)
     except Exception:  # noqa: BLE001 -- the turn still answers, without the files
         logger.warning("could not read this chat's files; answering without them", exc_info=True)
         return (), (), 0
@@ -89,6 +138,8 @@ async def release_chat_files(container: Any, owner_id: str, session_id: str) -> 
     if store is None:
         return 0
     removed = await store.delete_for_session(owner_id, session_id)
+    for file in removed:
+        await _stop_reading(container, file)
     plans = getattr(container, "plans", None)
     if plans is not None:
         for file in removed:
@@ -98,6 +149,13 @@ async def release_chat_files(container: Any, owner_id: str, session_id: str) -> 
                 except Exception:  # noqa: BLE001 -- the text is gone; a meter off by a file is not
                     logger.warning("chat file deleted but its storage could not be given back", exc_info=True)
     return len(removed)
+
+
+async def _stop_reading(container: Any, file: ChatFile) -> None:
+    """A file was removed: what the service holds of it goes too."""
+    ticket = Ticket.of(file.details) if file.state == STATE_READING else None
+    if ticket is not None:
+        await container.file_reading.close(file.owner_id, ticket, None)
 
 
 def _stored_details(file: ChatFile) -> dict[str, Any]:
@@ -121,7 +179,8 @@ def register_chat_file_ops(
 ) -> None:
     from fastapi import File, Query, UploadFile
 
-    from .uploads import read_upload
+    from ..tasks.intake import AttachmentRead
+    from .uploads import daily_listening_s, read_upload
 
     settings = container.settings
     plans = getattr(container, "plans", None)
@@ -158,7 +217,8 @@ def register_chat_file_ops(
         return allowed, plan.id, workspace
 
     async def listing(owner: str, key: str) -> dict[str, Any]:
-        files = await store().list_for_session(owner, key)
+        store()
+        files = await _chat_files_now(container, owner, key)
         budget = chars_for_tokens(settings.chat_files.prompt_tokens)
         fitted = fit_chat_files(files, query="", budget_chars=budget)
         modes = {r.id: r.mode for r in fitted.reports}
@@ -176,7 +236,8 @@ def register_chat_file_ops(
         read now and offered to every later turn of the chat. With ``any_type=true`` a file with no
         text AURA can read is kept too, by its name and details (``status: unreadable``,
         ``details.reason``); without it that is ``422 chat_file_unreadable``. ``413`` past the size
-        limit, ``402 plan_limit`` with ``limit: chat_files`` when the chat is full or
+        limit, and a file that takes long to read comes back with ``state: reading``: list the files
+        again until it is ``ready`` or ``failed`` (ADR-096). ``402 plan_limit`` with ``limit: chat_files`` when the chat is full or
         ``limit: storage`` when the plan's storage is."""
         files = store()
         key = chat_key(caller, session_id)
@@ -195,7 +256,18 @@ def register_chat_file_ops(
             )
         data = await read_upload(file, limit, reason="chat_file_too_large")
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "file").rsplit("/", 1)[-1])[:200] or "file"
-        read = await container.file_reading.read(name, data)
+        ticket, failed, details = None, False, {}
+        if any_type:
+            begun = await container.file_reading.begin(
+                name, data, owner=caller.user_id.value, daily_listen_s=await daily_listening_s(container, caller))
+            read, ticket, failed, details = begun.read, begun.ticket, begun.failed, dict(begun.details)
+        else:
+            # An older app cannot show a file that is still being read: what it gets, it gets now.
+            read = await container.file_reading.read(name, data)
+        if read is None:
+            read = AttachmentRead(kind=str(details.get("type") or "binary"), status="unreadable")
+        else:
+            details = dict(read.details)
         # Postgres text cannot hold NUL; a reader that let one through must not fail the upload.
         text = (read.text or "").replace("\x00", "")
         if not text.strip() and not any_type:
@@ -207,17 +279,20 @@ def register_chat_file_ops(
         record = ChatFile(
             id=str(uuid.uuid4()), owner_id=caller.user_id.value, session_id=key, name=name,
             kind=read.kind, bytes=len(data), status=read.status, text=text, notes=tuple(read.notes),
-            storage_workspace=workspace, details=dict(read.details),
+            storage_workspace=workspace, details=details,
+            state=STATE_READING if ticket else STATE_FAILED if failed else STATE_READY,
         )
         if workspace is not None and plans is not None:
             try:
                 await plans.admit_storage(workspace, record.stored_bytes)
             except PlanLimitError as exc:
+                await _stop_reading(container, record)
                 await notify_plan_limit(caller, exc)
                 raise
         try:
             stored = await files.add(record, limit=allowed)
         except ChatFileLimit as exc:
+            await _stop_reading(container, record)
             if workspace is not None and plans is not None:
                 await plans.free_storage(workspace, record.stored_bytes)
             raise PlanLimitError(
@@ -225,9 +300,16 @@ def register_chat_file_ops(
                 limit="chat_files", plan=plan_id, used=exc.allowed, allowed=exc.allowed,
             ) from None
         except BaseException:
+            await _stop_reading(container, record)
             if workspace is not None and plans is not None:
                 await plans.free_storage(workspace, record.stored_bytes)
             raise
+        if ticket is not None:
+            async def settle(wait_s: float) -> bool:
+                now = await files.get(stored.owner_id, key, stored.id)
+                return now is None or (await settle_chat_file(container, now, wait_s=wait_s)).state != STATE_READING
+
+            container.file_reading.follow(settle)
         body = await listing(caller.user_id.value, key)
         mine = next((f for f in body["files"] if f["id"] == stored.id), stored.view())
         return JSONResponse(status_code=201, content={"file": mine, **body, "max_files": allowed})
@@ -256,6 +338,7 @@ def register_chat_file_ops(
         found = await files.get(caller.user_id.value, key, file_id)
         if found is None:
             raise NotFoundError("file not found", details={"file_id": file_id})
+        found = await settle_chat_file(container, found)
         end = offset + TEXT_PAGE_CHARS
         return JSONResponse(content={
             "file": found.view(), "text": found.text[offset:end], "offset": offset,
@@ -274,6 +357,7 @@ def register_chat_file_ops(
         removed = await files.delete(caller.user_id.value, key, file_id)
         if removed is None:
             raise NotFoundError("file not found", details={"file_id": file_id})
+        await _stop_reading(container, removed)
         if removed.storage_workspace and plans is not None:
             await plans.free_storage(removed.storage_workspace, removed.stored_bytes)
         return JSONResponse(content={"removed": True, **await listing(caller.user_id.value, key)})
