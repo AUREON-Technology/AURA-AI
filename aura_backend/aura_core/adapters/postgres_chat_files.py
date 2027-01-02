@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.chat_files.ChatFileStore` (ADR-082).
 
-Reads and writes ``aura_chat_files``, which Alembic revision 0063 creates; the adapter issues no
+Reads and writes ``aura_chat_files``, which Alembic revisions 0063 and 0076 create; the adapter issues no
 DDL (one schema authority, CB-20). Shares the container's ``PostgresPool``.
 
 Every statement carries the owner and the chat. The per-chat limit is checked inside the insert's
@@ -21,7 +21,7 @@ __all__ = ["PostgresChatFileStore"]
 
 _COLUMNS = (
     "id, owner_id, session_id, name, kind, size_bytes, status, text, notes, "
-    "knowledge_document_id, created_at, storage_workspace"
+    "knowledge_document_id, created_at, storage_workspace, state, details"
 )
 _LIST = (
     f"SELECT {_COLUMNS} FROM aura_chat_files WHERE owner_id = $1 AND session_id = $2 "
@@ -32,7 +32,8 @@ _COUNT = "SELECT count(*) FROM aura_chat_files WHERE owner_id = $1 AND session_i
 _LOCK = "SELECT pg_advisory_xact_lock(hashtext($1))"
 _INSERT = (
     "INSERT INTO aura_chat_files (id, owner_id, session_id, name, kind, size_bytes, status, text, "
-    "notes, storage_workspace, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, now()) "
+    "notes, storage_workspace, state, details, created_at) "
+    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb, now()) "
     f"RETURNING {_COLUMNS}"
 )
 _DELETE = (
@@ -53,6 +54,9 @@ def _row(row: Any) -> ChatFile:
     notes = row["notes"]
     if isinstance(notes, str):
         notes = json.loads(notes)
+    details = row["details"]
+    if isinstance(details, str):
+        details = json.loads(details)
     return ChatFile(
         id=str(row["id"]),
         owner_id=row["owner_id"],
@@ -66,6 +70,8 @@ def _row(row: Any) -> ChatFile:
         knowledge_document_id=row["knowledge_document_id"],
         created_at=row["created_at"],
         storage_workspace=row["storage_workspace"],
+        state=row["state"],
+        details=dict(details or {}),
     )
 
 
@@ -97,6 +103,7 @@ class PostgresChatFileStore:
                 row = await conn.fetchrow(
                     _INSERT, uuid.UUID(file.id), file.owner_id, file.session_id, file.name, file.kind,
                     int(file.bytes), file.status, file.text, json.dumps(list(file.notes)), file.storage_workspace,
+                    file.state, json.dumps(dict(file.details)),
                 )
         return _row(row)
 

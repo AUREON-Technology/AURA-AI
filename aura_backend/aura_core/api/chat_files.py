@@ -1,26 +1,27 @@
 """Files attached to one chat and kept in its context (ADR-082).
 
-``/api/v3/chats/{session_id}/files``: attach (multipart), list, remove, and copy one to Knowledge.
+``/api/v3/chats/{session_id}/files``: attach (multipart), list, see what was read, remove, and copy
+one to Knowledge.
 ``session_id`` is the chat's key, the same one ``/chat`` and ``/chat/stream`` take, so a file
 attached here reaches every later turn of that chat (:func:`turn_chat_files`).
 
-Only the text the reader gets out of a file is kept (ADR-080): the same reader the Engineer's
-project attachments use (``tasks/intake.read_attachment``, with OCR for images). The text counts
-against the plan's storage like a Knowledge document, and a file the reader got no text from is
-refused rather than kept as a name that answers nothing.
+Only the text the reader gets out of a file is kept (ADR-080): the same reader the Library and the
+Engineer's project attachments use (``tasks/file_reading.FileReading``, with OCR for images). The text
+counts against the plan's storage like a Knowledge document. Any file can be attached (ADR-095): one
+the reader got no text from is kept by its name and details when the app says it can show that
+(``any_type=true``), and refused with the reason for an app that cannot.
 
 No ``from __future__ import annotations``, like the other API modules: FastAPI reads the route
 signatures, and ``Request`` here is a parameter of the registering function, not a module name.
 """
 
 
-import asyncio
 import re
 import uuid
 from typing import Any, Callable
 
 from ..domain.caller_context import CallerContext, safe_context_source
-from ..domain.chat_files import ChatFile, ChatFileLimit, chars_for_tokens, fit_chat_files
+from ..domain.chat_files import ChatFile, ChatFileLimit, chars_for_tokens, file_card, fit_chat_files
 from ..domain.errors import (
     AuthorizationError, FeatureDisabledError, NotFoundError, PayloadTooLargeError, ValidationError,
 )
@@ -35,6 +36,8 @@ logger = get_logger("api.chat_files")
 __all__ = ["register_chat_file_ops", "turn_chat_files", "release_chat_files", "chat_files_capability"]
 
 _FREE_PLAN = "free"
+#: Characters of a file's text ``GET /chats/{id}/files/{file_id}`` returns at a time.
+TEXT_PAGE_CHARS = 50_000
 
 
 def chat_files_capability(settings: Any) -> dict[str, Any]:
@@ -47,6 +50,8 @@ def chat_files_capability(settings: Any) -> dict[str, Any]:
         "max_files": int(cfg.max_files),
         "max_files_free": int(cfg.max_files_free),
         "keeps_image_descriptions": bool(cfg.keep_image_descriptions),
+        # ADR-095: every type is accepted from an app that sends ``any_type=true``.
+        "any_type": True,
     }
 
 
@@ -95,6 +100,13 @@ async def release_chat_files(container: Any, owner_id: str, session_id: str) -> 
     return len(removed)
 
 
+def _stored_details(file: ChatFile) -> dict[str, Any]:
+    """What the Library shows beside the copy: the same block an upload there gets."""
+    from .knowledge import library_file
+
+    return library_file(file.name, file.bytes, file.status, file.details)
+
+
 def register_chat_file_ops(
     router: Any,
     container: Any,
@@ -107,9 +119,8 @@ def register_chat_file_ops(
     Request: Any,
     notify_plan_limit: Callable,
 ) -> None:
-    from fastapi import File, UploadFile
+    from fastapi import File, Query, UploadFile
 
-    from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
     from .uploads import read_upload
 
     settings = container.settings
@@ -159,12 +170,14 @@ def register_chat_file_ops(
     @router.post("/chats/{session_id}/files", status_code=201, dependencies=idempotent)
     async def attach_chat_file(
         session_id: str, request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
+        any_type: bool = Query(default=False, description="Keep a file that cannot be read by its name and details."),
     ) -> Any:
         """Attach a file to a chat (ADR-082): ``201`` with ``{file, files, room}``. The text is
-        read now and offered to every later turn of the chat. ``413`` past the size limit,
-        ``422 chat_file_unreadable`` when no text could be read, ``402 plan_limit`` with
-        ``limit: chat_files`` when the chat is full or ``limit: storage`` when the plan's storage
-        is."""
+        read now and offered to every later turn of the chat. With ``any_type=true`` a file with no
+        text AURA can read is kept too, by its name and details (``status: unreadable``,
+        ``details.reason``); without it that is ``422 chat_file_unreadable``. ``413`` past the size
+        limit, ``402 plan_limit`` with ``limit: chat_files`` when the chat is full or
+        ``limit: storage`` when the plan's storage is."""
         files = store()
         key = chat_key(caller, session_id)
         await enforce_rate_limit(request, caller, "ingest")
@@ -182,21 +195,19 @@ def register_chat_file_ops(
             )
         data = await read_upload(file, limit, reason="chat_file_too_large")
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "file").rsplit("/", 1)[-1])[:200] or "file"
-        read = await asyncio.to_thread(read_attachment, name, data)
-        ocr = getattr(container, "ocr_engine", None)
-        if read.status == "unreadable" and ocr is not None and is_image(data):
-            read = await ocr_image_attachment(name, data, ocr)
+        read = await container.file_reading.read(name, data)
         # Postgres text cannot hold NUL; a reader that let one through must not fail the upload.
         text = (read.text or "").replace("\x00", "")
-        if not text.strip():
+        if not text.strip() and not any_type:
             raise ValidationError(
                 "no text could be read from this file",
-                details={"reason": "chat_file_unreadable", "kind": read.kind, "notes": list(read.notes)},
+                details={"reason": "chat_file_unreadable", "kind": read.kind, "notes": list(read.notes),
+                         "file": dict(read.details)},
             )
         record = ChatFile(
             id=str(uuid.uuid4()), owner_id=caller.user_id.value, session_id=key, name=name,
             kind=read.kind, bytes=len(data), status=read.status, text=text, notes=tuple(read.notes),
-            storage_workspace=workspace,
+            storage_workspace=workspace, details=dict(read.details),
         )
         if workspace is not None and plans is not None:
             try:
@@ -231,6 +242,26 @@ def register_chat_file_ops(
         allowed, _, _ = await file_limit(caller)
         return JSONResponse(content={**await listing(caller.user_id.value, key), "max_files": allowed})
 
+    @router.get("/chats/{session_id}/files/{file_id}")
+    async def read_chat_file(
+        session_id: str, file_id: str, request: Request, caller: Any = Depends(principal),
+        offset: int = Query(default=0, ge=0, le=1_000_000_000, description="Character to start from."),
+    ) -> Any:
+        """What AURA read from one file of the chat, so the person can check it before trusting an
+        answer (ADR-095): ``{file, text, offset, next_offset}``, ``next_offset`` being ``null`` at the
+        end. ``404`` for a file this chat does not have."""
+        files = store()
+        key = chat_key(caller, session_id)
+        await enforce_rate_limit(request, caller, "read")
+        found = await files.get(caller.user_id.value, key, file_id)
+        if found is None:
+            raise NotFoundError("file not found", details={"file_id": file_id})
+        end = offset + TEXT_PAGE_CHARS
+        return JSONResponse(content={
+            "file": found.view(), "text": found.text[offset:end], "offset": offset,
+            "next_offset": end if end < found.chars else None,
+        })
+
     @router.delete("/chats/{session_id}/files/{file_id}")
     async def remove_chat_file(
         session_id: str, file_id: str, request: Request, caller: Any = Depends(principal),
@@ -262,6 +293,9 @@ def register_chat_file_ops(
             raise NotFoundError("file not found", details={"file_id": file_id})
         if found.knowledge_document_id:
             return JSONResponse(content={"file": found.view(), "document_id": found.knowledge_document_id})
+        if not found.text.strip():
+            raise ValidationError("there is no text in this file to save",
+                                  details={"reason": "chat_file_unreadable", "about": file_card(found)})
         workspace = caller.workspace
         if workspace is not None:
             if workspace.kind is WorkspaceKind.TEAM and not can_in_workspace(workspace.role, "manage_knowledge"):
@@ -278,7 +312,7 @@ def register_chat_file_ops(
         try:
             result = await container.knowledge.ingest(
                 content=found.text, title=found.name, owner_id=caller.knowledge_owner,
-                metadata={"from_chat_file": True},
+                metadata={"from_chat_file": True, "file": _stored_details(found)},
             )
         finally:
             if metered is not None and (result is None or not getattr(result, "created", False)):
