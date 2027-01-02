@@ -90,6 +90,8 @@ class SourceRead:
     ocr_note: Optional[str] = None
     #: Extra caveats about how much was read (e.g. "sheet 'Data' was cut at 100,000 rows").
     notes: Tuple[str, ...] = ()
+    #: A PDF's text by page number, for a caller that cites pages.
+    page_texts: Tuple[Tuple[int, str], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -348,6 +350,7 @@ def _read_pdf(data: bytes, name: str, ocr_engine: Any = None, ocr_time_budget_s:
         blank_pages=blank,
         ocr_pages=ocr_pages,
         ocr_note=ocr_note,
+        page_texts=tuple((p, page_text[p]) for p in sorted(page_text)),
     )
 
 

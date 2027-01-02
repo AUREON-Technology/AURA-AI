@@ -1,0 +1,87 @@
+name: File Reader CI
+
+# Gates the file reader service (ADR-096): builds the image Railway would build, runs the service's
+# tests inside it, where every program they need is installed, and sends real files through the
+# running service, speech included. No secret, no deployment.
+
+on:
+  pull_request:
+    paths:
+      - "aura_backend/aura_file_reader/**"
+      - "aura_backend/Dockerfile.reader"
+      - "aura_backend/requirements-reader.*"
+      - "aura_backend/aura_core/knowledge/**"
+      - "aura_backend/aura_core/tasks/intake.py"
+      - "aura_backend/tests/file_reader/**"
+      - ".github/workflows/file-reader-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "aura_backend/aura_file_reader/**"
+      - "aura_backend/Dockerfile.reader"
+      - "aura_backend/requirements-reader.*"
+      - "aura_backend/aura_core/tasks/intake.py"
+      - ".github/workflows/file-reader-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  reader:
+    name: File Reader
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: aura_backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build the image
+        run: docker build -f Dockerfile.reader --tag aura-file-reader:ci .
+
+      - name: Run the service's tests inside it
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /tmp aura-file-reader:ci sh -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full > /dev/null &&
+            pip install -q pytest pytest-asyncio httpx &&
+            mkdir /tmp/check && cp -r /src/tests /src/pytest.ini /tmp/check/ && cd /tmp/check &&
+            PYTHONPATH=/app python -m pytest -q -rs -p no:cacheprovider tests/file_reader'
+
+      - name: Make a secret for this run
+        run: echo "READER_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Send real files through it
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends espeak-ng > /dev/null
+          mkdir -p /tmp/samples && chmod 777 /tmp/samples
+          espeak-ng -v en-us -s 140 -w /tmp/samples/english.wav \
+            "Good morning. Let us start with the budget. The supplier moved delivery to March."
+          espeak-ng -v ar -s 130 -w /tmp/samples/arabic.wav "صباح الخير. نبدأ بالميزانية. المورد أجل التسليم إلى شهر مارس."
+          docker run -d --name reader --memory 4g -e READER_SECRET -v /tmp/samples:/samples \
+            -v "$PWD/tests:/app/tests:ro" aura-file-reader:ci
+          for _ in $(seq 30); do docker exec reader python -c \
+            "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')" && break || sleep 1; done
+          docker exec reader python -m tests.file_reader.make_samples /samples
+          docker exec reader python -m aura_file_reader.selftest /samples
+          docker logs reader
+
+      - name: A worker sees neither the secret nor the service
+        run: |
+          docker exec reader python - <<'PY'
+          import pathlib, subprocess, sys
+          server = [p.name for p in pathlib.Path("/proc").iterdir() if p.name.isdigit()
+                    and b"aura_file_reader.app" in (p / "cmdline").read_bytes()]
+          assert server, "the service is not running"
+          for pid in server:
+              ran = subprocess.run([sys.executable, "-c", f"open('/proc/{pid}/environ').read()"],
+                                   user=20000, group=20000, extra_groups=[], capture_output=True, text=True)
+              assert "PermissionError" in ran.stderr, ran
+          print("closed")
+          PY

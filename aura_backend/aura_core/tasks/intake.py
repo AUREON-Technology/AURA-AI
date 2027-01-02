@@ -14,6 +14,10 @@ added. "Any type" cannot mean that every binary is understood, so it means this:
   named, with its type and why it was not read**: never guessed, never silently dropped, and a
   program is never opened.
 
+The file reader service (ADR-096) runs this same module with an :class:`Opener`, which has the
+programs this server does not carry: what the opener turns into a newer file, a list of files or
+plain text is then read here like any other.
+
 Nothing here stores anything or calls a model; it turns bytes into text and an honest status.
 """
 
@@ -29,12 +33,13 @@ import posixpath
 import tarfile
 import zipfile
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any, Callable, Iterator, Mapping, Protocol
 
 from ..knowledge.documents import ExtractedBlock
 from ..knowledge.file_types import FAMILY_ARCHIVE, FAMILY_PROGRAM, DecodedText, FileType, detect_file_type
 
-__all__ = ["AttachmentRead", "MemberRead", "MAX_TEXT_CHARS", "OCR_TIMEOUT_S", "ZIP_LIMITS", "describe_unread",
+__all__ = ["AttachmentRead", "MemberRead", "Opened", "Opener", "needs_opener", "reader_kind",
+           "read_from_dict", "read_to_dict", "unread_file", "MAX_TEXT_CHARS", "OCR_TIMEOUT_S", "ZIP_LIMITS", "describe_unread",
            "is_image", "ocr_image_attachment", "read_attachment", "workspace_name"]
 
 #: What an archive may expand to, everything inside it counted together (ADR-064). Over a limit,
@@ -89,6 +94,71 @@ class AttachmentRead:
         return (ExtractedBlock(text=self.text),) if self.text.strip() else ()
 
 
+def read_to_dict(read: AttachmentRead) -> dict[str, Any]:
+    """``read`` as plain values, for the way from the file reader service to the gateway."""
+    return {
+        "kind": read.kind, "status": read.status, "text": read.text, "notes": list(read.notes),
+        "members": [[m.name, m.status, m.kind, m.note, m.label] for m in read.members],
+        "files": [[path, body] for path, body in read.files], "details": dict(read.details),
+        "blocks": [[b.text, b.page, b.section] for b in read.blocks],
+    }
+
+
+_STATUSES = ("read", "partly_read", "unreadable")
+
+
+def read_from_dict(raw: Any) -> AttachmentRead:
+    """The other way. ``ValueError`` for anything that is not what :func:`read_to_dict` makes: the
+    service opened a stranger's file, so its answer is checked, not trusted."""
+    try:
+        if raw["status"] not in _STATUSES or not isinstance(raw["details"], dict):
+            raise ValueError("not a read file")
+        return AttachmentRead(
+            kind=str(raw["kind"]), status=raw["status"], text=str(raw["text"]),
+            notes=tuple(str(n) for n in raw["notes"]),
+            members=tuple(MemberRead(*(str(v) for v in m)) for m in raw["members"]),
+            files=tuple((_safe_member_name(str(path)), str(body)) for path, body in raw["files"]
+                        if _safe_member_name(str(path))),
+            details=dict(raw["details"]),
+            blocks=tuple(ExtractedBlock(text=str(text), page=page if isinstance(page, int) else None,
+                                        section=str(section) if section else None)
+                         for text, page, section in raw["blocks"]),
+        )
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"not a read file ({type(exc).__name__})") from exc
+
+
+# -- what other programs open ----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """What an :class:`Opener` made of a file. Exactly one of these:
+
+    * ``data``: the same file in a form read here (``.xls`` to ``.xlsx``), under ``name``;
+    * ``sources``: the files inside it, as ``(name, size, open it, locked)``;
+    * ``text``: its words, when that is all there is (a recording, a picture);
+    * none of them: it could not be opened, and ``reason`` says why.
+
+    ``reason`` beside text means part of it is missing. ``details`` are added to the file's own."""
+
+    name: str = ""
+    data: bytes | None = None
+    sources: tuple["_Source", ...] | None = None
+    text: str = ""
+    reason: str = ""
+    notes: tuple[str, ...] = ()
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+
+class Opener(Protocol):
+    """Opens what this module cannot (``aura_file_reader/programs.py``)."""
+
+    def open(self, name: str, kind: FileType, data: bytes) -> Opened | None:
+        """``None`` for a type it does not know."""
+        ...
+
+
 #: Kinds whose text is the file itself, so the workspace holds it under its own name.
 _OWN_TEXT = frozenset({"text", "csv", "tsv"})
 
@@ -121,6 +191,37 @@ _CONVERTIBLE = frozenset({
     "doc", "xls", "ppt", "xlsb", "pages", "numbers", "key", "wpd", "ole", "msg", "rar", "7z",
     "zst", "cab", "heic", "avif", "psd", "ai", "ps", "sketch", "sqlite",
 })
+
+
+def needs_opener(kind: FileType) -> bool:
+    """Whether only the file reader service can read anything in a file of this type."""
+    return kind.code in _CONVERTIBLE or kind.family in ("audio", "video", "image")
+
+
+#: Plain files aside, what the service reads better or more safely than this server (ADR-096).
+_OPENED_ELSEWHERE = frozenset({
+    "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", "epub", "eml", "zip", "tar", "gz", "bz2", "xz",
+})
+
+
+def reader_kind(kind: FileType, decoded: DecodedText | None) -> str | None:
+    """How the file reader service should take this file (``document``, ``scan`` or ``recording``, for
+    how long it may run), or ``None`` for one read here: plain text, and what nothing can read."""
+    if decoded is not None and kind.code != "eml":
+        return None
+    if kind.family in ("audio", "video"):
+        return "recording"
+    if kind.family in (FAMILY_ARCHIVE, "email") and (needs_opener(kind) or kind.code in _OPENED_ELSEWHERE) \
+            or kind.code in ("pdf", "tiff"):
+        return "scan"
+    return "document" if needs_opener(kind) or kind.code in _OPENED_ELSEWHERE else None
+
+
+def unread_file(name: str, details: Mapping[str, Any], reason: str, why: str) -> AttachmentRead:
+    """A file the service could not finish, as one that was not read and why."""
+    kind = FileType(str(details.get("type") or "binary"), str(details.get("label") or "unknown file"),
+                    str(details.get("family") or "unknown"), str(details.get("claimed") or ""))
+    return _unread(name, kind, reason, why=why, **{k: details[k] for k in ("seconds",) if k in details})
 
 
 def _reason(kind: FileType) -> str:
@@ -276,11 +377,13 @@ def _read_open_document(name: str, kind: FileType, data: bytes) -> AttachmentRea
                           details=_details(kind, pages=slides))
 
 
-def _read_pdf(name: str, kind: FileType, data: bytes) -> AttachmentRead:
+def _read_pdf(name: str, kind: FileType, data: bytes, budget: "_Budget") -> AttachmentRead:
     """Every page, through the reader the GitHub file tool uses, scans included when OCR is there."""
-    from ..tools.open._input import read_source_bytes
+    from ..tools.open._input import DEFAULT_OCR_BUDGET_S, MAX_OCR_BUDGET_S, read_source_bytes
 
-    read = read_source_bytes(data, name=name)
+    # Away from the server that answers chats, a long scan may take longer.
+    read = read_source_bytes(data, name=name,
+                             ocr_time_budget_s=MAX_OCR_BUDGET_S if budget.opener else DEFAULT_OCR_BUDGET_S)
     notes = list(read.notes)
     if read.ocr_note:
         notes.append(read.ocr_note)
@@ -293,6 +396,7 @@ def _read_pdf(name: str, kind: FileType, data: bytes) -> AttachmentRead:
         return replace(empty, notes=(*notes, *empty.notes))
     return AttachmentRead(kind="pdf", status="partly_read" if unread else "read", text=read.text, notes=tuple(notes),
                           files=((workspace_name(name, "pdf"), read.text),),
+                          blocks=tuple(ExtractedBlock(text=text, page=page) for page, text in read.page_texts),
                           details=_details(kind, pages=read.pages, unread_pages=unread, scanned_pages=len(read.ocr_pages),
                                            reason="pages" if unread else None))
 
@@ -363,9 +467,11 @@ def _read_mail(name: str, kind: FileType, data: bytes, budget: "_Budget", depth:
 
 
 class _Budget:
-    """What everything inside one upload may add up to, however it is nested."""
+    """What everything inside one upload may add up to, however it is nested, and who opens what
+    this module cannot."""
 
-    def __init__(self) -> None:
+    def __init__(self, opener: Opener | None = None) -> None:
+        self.opener = opener
         self.files = ZIP_LIMITS["max_members"]
         self.bytes = ZIP_LIMITS["max_total_bytes"]
 
@@ -507,6 +613,11 @@ def _read_archive(name: str, kind: FileType, data: bytes, budget: _Budget, depth
             sources = list(_tar_sources(data))
     except Exception as exc:  # noqa: BLE001 - a broken archive is reported, never raised
         return _unread(name, kind, "damaged", why=f"not a readable {kind.label} ({type(exc).__name__})")
+    return _archive_result(name, kind, sources, budget, depth, keep_source=keep_source, cut=cut)
+
+
+def _archive_result(name: str, kind: FileType, sources: list[_Source], budget: _Budget, depth: int,
+                    *, keep_source: bool, cut: bool) -> AttachmentRead:
     inside = _read_members(name, sources, budget, depth, keep_source=keep_source)
     members, notes = inside.members, inside.notes
     if cut:
@@ -537,6 +648,40 @@ def _read_archive(name: str, kind: FileType, data: bytes, budget: _Budget, depth
 # -- the one reader --------------------------------------------------------------------------
 
 
+def _read_opened(name: str, kind: FileType, opened: Opened, budget: _Budget, depth: int,
+                 *, keep_source: bool) -> AttachmentRead:
+    """A file another program opened. It keeps its own type: a person sent an ``.xls``, whatever it
+    was turned into on the way."""
+    if opened.sources is not None:
+        if depth >= 2:
+            return _unread(name, kind, "members", why="an archive inside an archive inside an archive, not opened")
+        return _archive_result(name, kind, list(opened.sources), budget, depth, keep_source=keep_source,
+                               cut=opened.reason == "too_large")
+    if opened.data is not None:
+        # Read under the name of what it became, and never handed to the opener a second time.
+        again, budget.opener = budget.opener, None
+        try:
+            inner = _read_any(opened.name or name, opened.data, budget, depth, keep_source=keep_source)
+        finally:
+            budget.opener = again
+        own = {k: v for k, v in inner.details.items() if k not in ("type", "label", "family", "claimed")}
+        files = tuple((path.replace(opened.name, name, 1), body) for path, body in inner.files) \
+            if opened.name else inner.files
+        if len(files) == 1 and not inner.members:
+            files = ((workspace_name(name, kind.code), files[0][1]),)
+        notes = tuple(n.replace(opened.name, name) for n in inner.notes) if opened.name else inner.notes
+        return replace(inner, kind=kind.code, files=files, notes=(*opened.notes, *notes),
+                       details={**_details(kind), **own, **opened.details})
+    if not opened.text.strip():
+        why = opened.notes[0] if opened.notes else ""
+        return _unread(name, kind, opened.reason or "no_text", why=why, **opened.details)
+    return AttachmentRead(
+        kind=kind.code, status="partly_read" if opened.reason else "read", text=opened.text,
+        notes=tuple(f"{name}: {n}" for n in opened.notes), files=((workspace_name(name, kind.code), opened.text),),
+        details=_details(kind, reason=opened.reason or None, **opened.details),
+    )
+
+
 def _read_any(name: str, data: bytes, budget: _Budget, depth: int, *, keep_source: bool) -> AttachmentRead:
     """One file, by what it is. ``depth``: how many containers it is inside."""
     kind, decoded = detect_file_type(name, data)
@@ -546,7 +691,7 @@ def _read_any(name: str, data: bytes, budget: _Budget, depth: int, *, keep_sourc
                 return _unread(name, kind, "members", why="an archive inside an archive inside an archive, not opened")
             return _read_archive(name, kind, data, budget, depth, keep_source=keep_source)
         if kind.code == "pdf":
-            return _read_pdf(name, kind, data)
+            return _read_pdf(name, kind, data, budget)
         if kind.code in ("xlsx", "ods"):
             return _read_workbook(name, kind, data)
         if kind.code in ("docx", "pptx"):
@@ -566,6 +711,10 @@ def _read_any(name: str, data: bytes, budget: _Budget, depth: int, *, keep_sourc
             if kind.code in ("csv", "tsv"):
                 return _read_table(name, kind, decoded)
             return _read_text(name, FileType("text", kind.label, kind.family, kind.claimed), decoded)
+        if budget.opener is not None:
+            opened = budget.opener.open(name, kind, data)
+            if opened is not None:
+                return _read_opened(name, kind, opened, budget, depth, keep_source=keep_source)
     except Exception as exc:  # noqa: BLE001 - a malformed document must not fail the upload
         locked = "password" in str(exc).lower() or "encrypted" in str(exc).lower()
         if locked:
@@ -594,13 +743,14 @@ def _cut(name: str, read: AttachmentRead, limit: int) -> AttachmentRead:
 
 
 def read_attachment(name: str, data: bytes, *, keep_source: bool = False,
-                    max_chars: int | None = None) -> AttachmentRead:
+                    max_chars: int | None = None, opener: Opener | None = None) -> AttachmentRead:
     """Read one file as far as this platform can. Never raises for a bad file.
 
     ``keep_source`` leaves a web page or a notebook as its code (a project works on it); otherwise
     the words a reader sees are what is read. ``max_chars`` bounds the text, and says when it did.
+    ``opener`` opens the types that need another program; without one they are named only.
     """
-    read = _read_any(name, data, _Budget(), 0, keep_source=keep_source)
+    read = _read_any(name, data, _Budget(opener), 0, keep_source=keep_source)
     return read if max_chars is None else _cut(name, read, max_chars)
 
 
